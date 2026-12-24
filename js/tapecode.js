@@ -11,14 +11,15 @@
   var PAGE = 24;
   // TapeOutMarketplaceOKB is written and tested locally but NOT deployed.
   // Set this to the deployed address only after a real X Layer deployment.
-  var MARKETPLACE = null;
+  var MARKETPLACE = "0xaaDfEE02d7dB14d8B38443eb0584d7867fa810DE"; // deployed on X Layer mainnet
 
   var S = {
     snap: null, snapPromise: null, snapError: null,
     tokens: {}, // id -> {owner, uri, meta, metaError, loading}
     page: 1, q: "", hideBurned: true, mineOnly: false,
     okb: {}, // connected wallet OKB balance text
-    scan: null
+    scan: null,
+    mk: {}, busy: null, msg: null, feeBps: null, pending: 0n, okx: null, okxPromise: null
   };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -121,6 +122,114 @@
       }).catch(function () { S.okb[addr.toLowerCase()] = "unavailable"; });
   }
 
+
+  // ---------- marketplace contract (OKB, X Layer) ----------
+  function words(hex) { var b = (hex || "0x").slice(2); var out = []; for (var i = 0; i + 64 <= b.length; i += 64) out.push(b.substr(i, 64)); return out; }
+  function callTo(to, data) {
+    return rpcBatch([{ to: to, data: data }]).then(function (res) { if (!res[0] || !res[0].result) throw new Error("read failed"); return res[0].result; });
+  }
+  function loadMarketInfo(id, me) {
+    if (!MARKETPLACE) return Promise.resolve();
+    var mk = S.mk[id] || (S.mk[id] = {});
+    var jobs = [
+      callTo(MARKETPLACE, "0x107a274a" + pad(id)).then(function (h) { var w = words(h); mk.seller = addrOf(w[0]); mk.price = BigInt("0x" + w[1]); mk.valid = BigInt("0x" + w[3]) === 1n; }),
+      callTo(MARKETPLACE, "0x4579268a" + pad(id)).then(function (h) { var w = words(h); mk.bidder = addrOf(w[0]); mk.offer = BigInt("0x" + w[1]); mk.offerActive = BigInt("0x" + w[3]) === 1n; })
+    ];
+    if (me) {
+      jobs.push(callTo(NFT, "0x081812fc" + pad(id)).then(function (h) {
+        if (addrOf(h) === MARKETPLACE.toLowerCase()) { mk.approved = true; return; }
+        return callTo(NFT, "0xe985e9c5" + pad(me) + pad(MARKETPLACE)).then(function (h2) { mk.approved = BigInt(h2) === 1n; });
+      }).catch(function () {}));
+      jobs.push(callTo(MARKETPLACE, "0xf3f43703" + pad(me)).then(function (h) { S.pending = BigInt(h); }).catch(function () {}));
+    }
+    if (S.feeBps == null) jobs.push(callTo(MARKETPLACE, "0x24a9d853").then(function (h) { S.feeBps = Number(BigInt(h)); }).catch(function () {}));
+    mk.loaded = true;
+    mk.forAddr = me ? me.toLowerCase() : null;
+    return Promise.all(jobs).catch(function () { mk.error = true; });
+  }
+  function fmtOkb(wei) {
+    if (wei == null) return "…";
+    var whole = wei / 10n ** 18n, frac = (wei % 10n ** 18n).toString().padStart(18, "0").replace(/0+$/, "");
+    return whole.toString() + (frac ? "." + frac : "");
+  }
+  function parseOkb(str) {
+    str = String(str || "").trim();
+    if (!/^(\d+(\.\d{1,18})?|\.\d{1,18})$/.test(str)) return null;
+    var parts = str.split(".");
+    var v = BigInt(parts[0] || "0") * 10n ** 18n + BigInt(((parts[1] || "") + "000000000000000000").slice(0, 18));
+    return v > 0n ? v : null;
+  }
+  function hexQty(v) { return "0x" + BigInt(v).toString(16); }
+  function eth() { return window.ethereum; }
+  function ensureXLayer() {
+    return eth().request({ method: "eth_chainId" }).then(function (cid) {
+      if (parseInt(cid, 16) === CHAIN_ID) return;
+      return eth().request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xc4" }] }).catch(function (e) {
+        var code = e && (e.code === 4902 ? 4902 : (e.data && e.data.originalError && e.data.originalError.code));
+        if (code === 4902) {
+          return eth().request({ method: "wallet_addEthereumChain", params: [{ chainId: "0xc4", chainName: "X Layer Mainnet", nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 }, rpcUrls: [RPCS[0]], blockExplorerUrls: ["https://www.oklink.com/x-layer"] }] });
+        }
+        throw e;
+      });
+    });
+  }
+  function rpcRaw(method, params) {
+    return fetch(RPCS[0], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) }).then(function (r) { return r.json(); });
+  }
+  function waitReceipt(hash) {
+    var tries = 0;
+    function poll() {
+      return rpcRaw("eth_getTransactionReceipt", [hash]).then(function (j) {
+        if (j.result) return j.result;
+        if (++tries > 120) throw new Error("Timed out waiting for confirmation. Check the transaction on OKLink.");
+        return new Promise(function (ok) { setTimeout(ok, 2000); }).then(poll);
+      });
+    }
+    return poll();
+  }
+  function txLink(h) { return '<a href="https://www.oklink.com/x-layer/tx/' + esc(h) + '" target="_blank" rel="noopener">View transaction ↗</a>'; }
+  function sendTx(me, tx, label, id) {
+    if (!eth() || !eth().request) { S.msg = { err: true, html: "No browser wallet found." }; rerender(); return Promise.resolve(null); }
+    S.busy = label; S.msg = { html: esc(label) + ": confirm in your wallet…" }; rerender();
+    var hash = null;
+    return ensureXLayer().then(function () {
+      tx.from = me;
+      return eth().request({ method: "eth_sendTransaction", params: [tx] });
+    }).then(function (h) {
+      hash = h;
+      S.msg = { html: esc(label) + " sent. Waiting for confirmation… " + txLink(h) }; rerender();
+      return waitReceipt(h);
+    }).then(function (rc) {
+      if (rc.status === "0x1") S.msg = { ok: true, html: esc(label) + " confirmed. " + txLink(hash) };
+      else S.msg = { err: true, html: esc(label) + " failed on-chain. " + txLink(hash) };
+      return rc;
+    }).catch(function (e) {
+      S.msg = { err: true, html: esc(label) + ": " + esc(e && e.code === 4001 ? "rejected in the wallet." : ((e && e.message) || "failed.")) };
+      return null;
+    }).then(function (rc) {
+      S.busy = null;
+      if (id != null) tok(id).itemRequested = false;
+      var jobs = [me ? readOkb(me) : null];
+      if (id != null) jobs.push(loadMarketInfo(id, me), refreshOwners([id]).catch(function () {}));
+      return Promise.all(jobs).then(function () { rerender(); return rc; });
+    });
+  }
+
+  // ---------- OKX listings snapshot ----------
+  function loadOkx() {
+    if (S.okxPromise) return S.okxPromise;
+    S.okxPromise = fetch("data/okx-tapecode-listings.json").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) { S.okx = j; S.okxMap = {}; j.listings.forEach(function (l) { S.okxMap[l.tokenId] = l; }); return j; })
+      .catch(function (e) { S.okxError = String(e.message || e); return null; });
+    return S.okxPromise;
+  }
+  function okxUrl(id) { return "https://web3.okx.com/nft/asset/xlayer/0x0e91460d6823c711643e650a9a4c0cc21de41614/" + id; }
+  function okxTime() {
+    if (!S.okx) return "";
+    var d = new Date(S.okx.fetchedAt);
+    return d.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " (Dhaka time)";
+  }
+
   // ---------- rendering helpers ----------
   var rerender = function () {};
   var pending = false;
@@ -140,22 +249,68 @@
   }
 
   function statusBox() {
-    return '<div class="tc-status" data-testid="tc-market-status"><b>OKB trading on this site: not live yet.</b> ' +
-      'The TapeOutMarketplaceOKB contract is written and tested, but it is <b>not deployed</b> on X Layer, so the List, Buy and Offer buttons on item pages are disabled. ' +
-      'Listings on OKX belong to OKX\'s own marketplace contracts. They <b>cannot be bought through our contract</b> or on this site.</div>';
+    if (!MARKETPLACE) return '<div class="tc-status" data-testid="tc-market-status"><b>OKB trading on this site: not live yet.</b></div>';
+    return '<div class="tc-status" data-testid="tc-market-status"><b>OKB trading on this site: live.</b> ' +
+      'TapeOutMarketplaceOKB is deployed on X Layer at <a class="mono" href="https://www.oklink.com/x-layer/address/' + MARKETPLACE + '" target="_blank" rel="noopener" data-testid="tc-market-addr">' + MARKETPLACE + '</a>. ' +
+      'Marketplace fee: ' + (S.feeBps == null ? "0" : (S.feeBps / 100)) + '%. Each action is a real X Layer transaction that you confirm in your own wallet and that costs gas in OKB. The contract is not audited. ' +
+      'Only listings made on this site are stored in our contract. Listings on OKX belong to OKX\'s own marketplace contracts. They <b>cannot be bought through our contract</b>; buy those on OKX.</div>';
   }
 
-  function okbButtons(kind, id) {
-    var live = !!MARKETPLACE;
-    var dis = live ? "" : " disabled";
-    var tag = live ? "" : ' <span class="pill pill-example">Not live</span>';
-    if (kind === "owner") {
-      return '<button class="btn btn-primary btn-block" data-testid="tc-list-btn"' + dis + '>List for sale in OKB</button>' +
-        '<p class="small muted">Listing keeps the NFT in your wallet until it sells. You would first approve the marketplace for this NFT.</p>';
+  function msgHtml() {
+    if (!S.msg) return "";
+    return '<p class="tc-msg small ' + (S.msg.err ? "down" : (S.msg.ok ? "up" : "muted")) + '" data-testid="tc-msg">' + S.msg.html + '</p>';
+  }
+  function okxItemBox(id, me) {
+    loadOkx().then(function () { if (S.okx && !S.okxRendered) { S.okxRendered = true; scheduleRender(); } });
+    var l = S.okxMap && S.okxMap[id];
+    if (!S.okx) return "";
+    if (!l) return '<div class="tc-okx" data-testid="tc-okx-item"><span class="pill pill-okx">OKX</span> Not listed on OKX in the OKX snapshot from ' + esc(okxTime()) + '.</div>';
+    var mine = me && l.owner && l.owner.toLowerCase() === me.toLowerCase();
+    return '<div class="tc-okx" data-testid="tc-okx-item"><span class="pill pill-okx">OKX listing</span> Listed on OKX for <b>' + esc(l.price) + ' ' + esc(l.currency) + '</b>' + (l.usd ? ' <span class="muted small">(about $' + esc(Number(l.usd).toFixed(2)) + ')</span>' : '') +
+      '. This is an OKX listing, not a listing in our contract, so it cannot be bought here. ' +
+      (mine ? 'You are the seller on OKX.' : '<a class="btn btn-sm" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-okx-link">Buy on OKX ↗</a>') +
+      '<div class="small muted">OKX data snapshot from ' + esc(okxTime()) + '.</div></div>';
+  }
+  function okbButtons(kind, id, me) {
+    if (!MARKETPLACE) {
+      if (kind === "owner") return '<button class="btn btn-primary btn-block" data-testid="tc-list-btn" disabled>List for sale in OKB</button>';
+      return '<div class="tc-actions"><button class="btn btn-primary" data-testid="tc-buy-btn" disabled>Buy now with OKB</button><button class="btn btn-outline" data-testid="tc-offer-btn" disabled>Make offer in OKB</button></div>';
     }
-    return '<div class="tc-actions"><button class="btn btn-primary" data-testid="tc-buy-btn"' + dis + '>Buy now with OKB</button>' +
-      '<button class="btn btn-outline" data-testid="tc-offer-btn"' + dis + '>Make offer in OKB</button></div>' +
-      '<p class="small muted">Price: <b>Not listed on this site</b>' + tag + '</p>';
+    var mk = S.mk[id] || {};
+    if (!mk.loaded) return '<p class="muted small">Reading listings and offers from the marketplace contract…</p>';
+    var busy = S.busy ? " disabled" : "";
+    var mel = me ? me.toLowerCase() : null;
+    var zero = "0x0000000000000000000000000000000000000000";
+    var listed = mk.valid && mk.seller && mk.seller !== zero;
+    var html = '<div class="tc-price-line"><small class="muted">Price on this site (our contract)</small><div class="price" data-testid="tc-price">' + (listed ? fmtOkb(mk.price) + ' OKB' : '<span class="muted">Not listed on this site</span>') + '</div>' +
+      (listed ? '<div class="small muted">Seller <span class="mono">' + esc(mel === mk.seller ? "You" : short(mk.seller)) + '</span></div>' : "") + '</div>';
+    var offerActive = mk.offerActive && mk.bidder && mk.bidder !== zero;
+    if (offerActive) html += '<p class="small">Top offer on this site: <b>' + fmtOkb(mk.offer) + ' OKB</b> from <span class="mono">' + esc(mel === mk.bidder ? "You" : short(mk.bidder)) + '</span></p>';
+    if (!me) {
+      html += '<div class="tc-actions"><button class="btn btn-primary" data-action="connect">Connect wallet to trade</button></div>';
+      return html + msgHtml();
+    }
+    if (kind === "owner") {
+      if (!mk.approved) {
+        html += '<button class="btn btn-outline btn-block" data-action="tc-approve" data-id="' + id + '" data-testid="tc-approve-btn"' + busy + '>1. Approve marketplace for this NFT</button>' +
+          '<p class="small muted">Allows the marketplace contract to transfer this NFT when it sells. The NFT stays in your wallet until then.</p>';
+      }
+      var listedByMe = listed && mk.seller === mel;
+      html += '<div class="tc-actions"><input type="text" inputmode="decimal" id="tcListPrice" placeholder="Price in OKB" aria-label="Listing price in OKB" data-testid="tc-list-price" />' +
+        '<button class="btn btn-primary" data-action="tc-list" data-id="' + id + '" data-testid="tc-list-btn"' + (busy || !mk.approved ? " disabled" : "") + '>' + (listedByMe ? "Update price" : (mk.approved ? "2. " : "") + "List for sale in OKB") + '</button>' +
+        (listedByMe ? '<button class="btn" data-action="tc-cancel-list" data-id="' + id + '" data-testid="tc-cancel-list"' + busy + '>Cancel listing</button>' : "") + '</div>';
+      if (offerActive && mk.bidder !== mel) html += '<button class="btn btn-outline" data-action="tc-accept" data-id="' + id + '" data-testid="tc-accept-btn"' + (busy || !mk.approved ? " disabled" : "") + '>Accept offer of ' + fmtOkb(mk.offer) + ' OKB</button>';
+    } else {
+      html += '<div class="tc-actions">';
+      if (listed && mk.seller !== mel) html += '<button class="btn btn-primary" data-action="tc-buy" data-id="' + id + '" data-testid="tc-buy-btn"' + busy + '>Buy now for ' + fmtOkb(mk.price) + ' OKB</button>';
+      else html += '<button class="btn btn-primary" data-testid="tc-buy-btn" disabled>Buy now with OKB</button>';
+      html += '</div><div class="tc-actions"><input type="text" inputmode="decimal" id="tcOfferAmt" placeholder="Offer in OKB" aria-label="Offer amount in OKB" data-testid="tc-offer-amt" />' +
+        '<button class="btn btn-outline" data-action="tc-offer" data-id="' + id + '" data-testid="tc-offer-btn"' + busy + '>Make offer in OKB</button>' +
+        (offerActive && mk.bidder === mel ? '<button class="btn" data-action="tc-cancel-offer" data-id="' + id + '" data-testid="tc-cancel-offer"' + busy + '>Cancel my offer</button>' : "") + '</div>';
+      if (!listed) html += '<p class="small muted">Not listed on this site, so you can make an OKB offer instead.</p>';
+    }
+    if (S.pending && S.pending > 0n) html += '<p class="small">You have <b>' + fmtOkb(S.pending) + ' OKB</b> credited in the marketplace contract. <button class="btn btn-sm" data-action="tc-withdraw" data-id="' + id + '"' + busy + '>Claim credited OKB</button></p>';
+    return html + msgHtml();
   }
 
   function card(id, me) {
@@ -221,7 +376,7 @@
     return '<div class="col-page tc-page" data-testid="tc-collection"><div class="col-banner"><div class="bg">' + tcBannerImgs() + '</div></div>' +
       '<div class="col-info"><div class="col-ava">' + imgHtml(1) + '</div>' +
       '<div class="col-title"><div><h1>TapeCode-Test1</h1><div class="col-sub"><span class="pill pill-real">Real collection · X Layer</span><span>ERC-721 · TCT1</span><span>· <a class="mono" href="https://www.oklink.com/x-layer/token/' + NFT + '" target="_blank" rel="noopener">' + short(NFT) + '</a></span></div></div>' +
-      '<div class="col-stats"><div><small>Items</small><b>10,000</b></div><div><small>Owners</small><b data-testid="tc-owners">' + (st ? st.owners.toLocaleString("en-US") : "…") + '</b></div><div><small>Burned</small><b>' + (st ? st.burned.toLocaleString("en-US") : "…") + '</b></div><div><small>OKB floor (this site)</small><b class="small">Not live</b></div>' +
+      '<div class="col-stats"><div><small>Items</small><b>10,000</b></div><div><small>Owners</small><b data-testid="tc-owners">' + (st ? st.owners.toLocaleString("en-US") : "…") + '</b></div><div><small>Burned</small><b>' + (st ? st.burned.toLocaleString("en-US") : "…") + '</b></div><div><small>OKB trading (this site)</small><b class="small">Live</b></div>' +
       (me ? '<div><small>Your OKB · X Layer</small><b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></div>' : "") + '</div></div>' +
       '<p class="col-desc">Real TapeCode-Test1 NFTs on X Layer. Token numbers, owners and metadata (images and traits) are read live from the X Layer contract and nft.taperelay.com. <a href="' + OKX + '" target="_blank" rel="noopener">View on OKX ↗</a></p>' +
       statusBox() + '</div>' +
@@ -238,9 +393,12 @@
     id = Number(id);
     if (!isId(id)) return '<p class="empty">TapeCode-Test1 token numbers go from 1 to 10,000. <a href="#/collection/tapecode-test1">Back to collection</a></p>';
     var t = tok(id);
+    window.__tcMe = me;
+    var mk0 = S.mk[id];
+    if (mk0 && mk0.loaded && mk0.forAddr !== (me ? me.toLowerCase() : null)) { mk0.forAddr = me ? me.toLowerCase() : null; loadMarketInfo(id, me).then(scheduleRender); }
     if (!t.itemRequested) {
       t.itemRequested = true;
-      Promise.all([refreshOwners([id]).catch(function () { t.ownerError = true; }), loadMeta([id])]).then(scheduleRender);
+      Promise.all([refreshOwners([id]).catch(function () { t.ownerError = true; }), loadMeta([id]), loadOkx()]).then(function () { return loadMarketInfo(id, window.__tcMe || null); }).then(scheduleRender);
       loadSnapshot();
     }
     if (me && S.okb[me.toLowerCase()] == null) { S.okb[me.toLowerCase()] = "…"; readOkb(me).then(scheduleRender); }
@@ -261,8 +419,7 @@
       '<p class="muted">Owned by <span class="mono" data-testid="tc-owner">' + esc(t.owner ? ownerLabel(o, me) : (t.ownerError ? "Could not read owner" : "Reading from X Layer…")) + '</span>' + (t.ownerLive ? ' <span class="small muted">(live from X Layer)</span>' : '') + '</p>' +
       '<div class="panel price-panel" data-testid="tc-trade">' +
       (burned ? '<p>This NFT was burned (held by 0x…dEaD) and cannot be traded.</p>' :
-        (!me ? '<p class="muted">Connect your wallet to see trading options.</p> ' + okbButtons(mine ? "owner" : "other", id) :
-          okbButtons(mine ? "owner" : "other", id))) +
+        okbButtons(mine ? "owner" : "other", id, me) + okxItemBox(id, me)) +
       (me ? '<p class="small muted">Your OKB on X Layer: <b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></p>' : "") +
       statusBox() + '</div>' +
       (m && m.description ? '<details class="acc"><summary>Description</summary><div class="acc-body"><p>' + esc(m.description) + '</p></div></details>' : "") +
@@ -286,7 +443,7 @@
     loadMeta([1147, 2042, 4600, 7794]).then(scheduleRender);
     return '<a class="tc-feature" href="#/collection/tapecode-test1" data-testid="tc-feature"><div class="tc-feature-imgs">' + [1147, 2042, 4600, 7794].map(function (id) { return imgHtml(id); }).join("") + '</div>' +
       '<div class="tc-feature-text"><span class="pill pill-real">Real collection · X Layer</span><h2>TapeCode-Test1</h2>' +
-      '<p>10,000 real NFTs read live from X Layer. OKB buy and sell on this site is planned through our own marketplace contract, which is <b>not deployed yet</b>.</p>' +
+      '<p>10,000 real NFTs read live from X Layer. OKB buy and sell on this site runs through our own marketplace contract on X Layer, which is <b>live</b>.</p>' +
       '<span class="btn btn-primary">Open TapeCode-Test1</span></div></a>';
   }
 
@@ -294,10 +451,37 @@
     loadMeta([2042]).then(scheduleRender);
     return '<a class="col-card" href="#/collection/tapecode-test1" data-testid="tc-col-card"><div class="banner">' + [1147, 2042, 4600].map(function (id) { return imgHtml(id); }).join("") + '</div>' +
       '<div class="cc-body">' + imgHtml(2042, "cc-ava") + '<h3>TapeCode-Test1</h3><span class="small muted">Real collection · X Layer · OKB</span>' +
-      '<div class="col-stats-row"><div><small>Chain</small><b>X Layer</b></div><div><small>OKB trading</small><b>Not live</b></div><div><small>Items</small><b>10,000</b></div></div></div></a>';
+      '<div class="col-stats-row"><div><small>Chain</small><b>X Layer</b></div><div><small>OKB trading</small><b>Live</b></div><div><small>Items</small><b>10,000</b></div></div></div></a>';
   }
 
   function handleAction(act, el) {
+    if (["tc-approve", "tc-list", "tc-cancel-list", "tc-buy", "tc-offer", "tc-cancel-offer", "tc-accept", "tc-withdraw"].indexOf(act) >= 0) {
+      var tid_ = Number(el.dataset.id), me2 = window.__tcMe;
+      if (!MARKETPLACE || S.busy) return true;
+      if (!me2) { S.msg = { err: true, html: "Connect your wallet first." }; rerender(); return true; }
+      var mk = S.mk[tid_] || {}, tid = pad(tid_);
+      if (act === "tc-approve") sendTx(me2, { to: NFT, data: "0x095ea7b3" + pad(MARKETPLACE) + tid }, "Approve marketplace", tid_);
+      else if (act === "tc-list") {
+        var inp = document.getElementById("tcListPrice"), v = parseOkb(inp && inp.value);
+        if (v == null || v >= 2n ** 128n) { S.msg = { err: true, html: "Enter a price in OKB greater than 0." }; rerender(); return true; }
+        var upd = mk.valid && mk.seller === me2.toLowerCase();
+        sendTx(me2, { to: MARKETPLACE, data: (upd ? "0xa4bb7686" : "0x08567145") + tid + pad(v) }, upd ? "Update listing" : "List for sale", tid_);
+      }
+      else if (act === "tc-cancel-list") sendTx(me2, { to: MARKETPLACE, data: "0x305a67a8" + tid }, "Cancel listing", tid_);
+      else if (act === "tc-buy") {
+        if (!mk.valid) { S.msg = { err: true, html: "This NFT is not listed on this site." }; rerender(); return true; }
+        sendTx(me2, { to: MARKETPLACE, data: "0xd96a094a" + tid, value: hexQty(mk.price) }, "Buy for " + fmtOkb(mk.price) + " OKB", tid_);
+      }
+      else if (act === "tc-offer") {
+        var oi = document.getElementById("tcOfferAmt"), ov = parseOkb(oi && oi.value);
+        if (ov == null || ov >= 2n ** 128n) { S.msg = { err: true, html: "Enter an offer in OKB greater than 0." }; rerender(); return true; }
+        sendTx(me2, { to: MARKETPLACE, data: "0xf9252fec" + tid + pad(0), value: hexQty(ov) }, "Offer " + fmtOkb(ov) + " OKB", tid_);
+      }
+      else if (act === "tc-cancel-offer") sendTx(me2, { to: MARKETPLACE, data: "0xef706adf" + tid }, "Cancel offer", tid_);
+      else if (act === "tc-accept") sendTx(me2, { to: MARKETPLACE, data: "0xc815729d" + tid }, "Accept offer", tid_);
+      else if (act === "tc-withdraw") sendTx(me2, { to: MARKETPLACE, data: "0x3ccfd60b" }, "Claim credited OKB", tid_);
+      return true;
+    }
     if (act === "tc-page") { S.page = Math.max(1, S.page + Number(el.dataset.dir)); rerender(); window.scrollTo(0, 300); return true; }
     if (act === "tc-burned") { S.hideBurned = !S.hideBurned; S.page = 1; rerender(); return true; }
     if (act === "tc-mine") { S.mineOnly = !S.mineOnly; S.page = 1; rerender(); return true; }
@@ -317,6 +501,7 @@
     setRenderer: function (fn) { rerender = fn; },
     collectionView: collectionView, itemView: itemView, featuredStrip: featuredStrip, collectionCard: collectionCard,
     handleAction: handleAction, handleInput: handleInput,
+    loadOkx: loadOkx, okxUrl: okxUrl, okxTime: okxTime, state: S, sendTx: sendTx, ensureXLayer: ensureXLayer, waitReceipt: waitReceipt, rpcRaw: rpcRaw, esc: esc, short: short, MARKET: MARKETPLACE,
     _state: S
   };
 })();

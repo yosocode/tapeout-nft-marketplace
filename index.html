@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TapeOut NFT Marketplace · Unofficial concept</title>
-  <meta name="description" content="Unofficial concept NFT marketplace for the TapeOut ecosystem. Main account: connect a browser wallet, read your real $BEM balance, and use local test faucet $BEM to mint, buy and sell example NFTs." />
+  <title>TapeOut NFT Marketplace · X Layer · OKB</title>
+  <meta name="description" content="Unofficial TapeOut NFT marketplace on X Layer. Buy and sell real TapeCode-Test1 NFTs with OKB through our marketplace contract, view OKX listings, and deploy your own NFT collection." />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="concept-strip" role="status"><span class="dot"></span><b>Unofficial concept · Main account only.</b> Mint, buy and sell use <b>faucet $BEM (test)</b>, saved only in this browser. Real on-chain $BEM trading is not deployed.</div>
+  <div class="concept-strip" role="status"><span class="dot"></span><b>Unofficial community marketplace · X Layer.</b> Real TapeCode-Test1 NFTs, traded with <b>OKB</b> through our marketplace contract. Your wallet confirms every transaction.</div>
 
   <header class="topbar">
     <a class="brand" href="#/" aria-label="TapeOut NFT Marketplace home">
@@ -20,15 +20,14 @@
     </a>
     <nav class="nav" id="nav" aria-label="Main">
       <a href="#/" data-nav="home" class="nav-btn">Home</a>
-      <a href="#/explore" data-nav="explore" class="nav-btn">Explore</a>
-      <a href="#/collections" data-nav="collections" class="nav-btn">Collections</a>
-      <a href="#/mint" data-nav="mint" class="nav-btn">Mint</a>
-      <a href="#/faucet" data-nav="faucet" class="nav-btn">Faucet</a>
-      <a href="#/activity" data-nav="activity" class="nav-btn">Activity</a>
+      <a href="#/collection/tapecode-test1" data-nav="explore" class="nav-btn">TapeCode-Test1</a>
+      <a href="#/okx-listings" data-nav="okx-listings" class="nav-btn">OKX listings</a>
+      <a href="#/create" data-nav="create" class="nav-btn">Create collection</a>
+      <a href="#/how" data-nav="how" class="nav-btn">How it works</a>
     </nav>
     <form class="search" id="globalSearch" role="search">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input type="search" id="globalQ" placeholder="Search NFTs and collections" aria-label="Search NFTs and collections" autocomplete="off" />
+      <input type="search" id="globalQ" placeholder="Search TapeCode-Test1 by token #" aria-label="Search NFTs and collections" autocomplete="off" />
     </form>
     <div class="account-area" id="accountArea"></div>
   </header>
@@ -37,11 +36,11 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <div class="footer-brand"><img src="assets/favicon.svg" alt="" width="28" height="28" /><b>TapeOut NFT Marketplace</b><span class="pill pill-concept">Concept</span></div>
-      <div class="footer-links"><a href="#/explore">Explore</a><a href="#/collections">Collections</a><a href="#/mint">Mint</a><a href="#/faucet">Faucet</a><a href="#/activity">Activity</a><a href="#/how">How it works</a><a href="https://github.com/yosocode/tapeout-nft-marketplace" target="_blank" rel="noopener">GitHub</a></div>
+      <div class="footer-brand"><img src="assets/favicon.svg" alt="" width="28" height="28" /><b>TapeOut NFT Marketplace</b><span class="pill pill-real">X Layer</span></div>
+      <div class="footer-links"><a href="#/collection/tapecode-test1">TapeCode-Test1</a><a href="#/okx-listings">OKX listings</a><a href="#/create">Create collection</a><a href="#/profile">Profile</a><a href="#/how">How it works</a><a href="https://github.com/yosocode/tapeout-nft-marketplace" target="_blank" rel="noopener">GitHub</a></div>
     </div>
-    <p><b>Unofficial community concept.</b> Not affiliated with or endorsed by TapeOut or X Layer. The five example collections use original example artwork for this concept. TapeCode-Test1 is a real X Layer collection, shown read-only.</p>
-    <p>Faucet $BEM (test) is a local test balance with no value. It is separate from your real on-chain $BEM. This site never asks for a private key or seed phrase, never signs, and never sends a transaction. OKB trading for TapeCode-Test1 is not live until our marketplace contract is deployed.</p>
+    <p><b>Unofficial community marketplace.</b> Not affiliated with or endorsed by TapeOut, X Layer or OKX. TapeCode-Test1 is a real X Layer collection. OKX listings are shown for reference and can only be bought on OKX.</p>
+    <p>This site never asks for a private key or seed phrase. Listing, buying, offers and collection deployment are real X Layer transactions that you confirm in your own wallet and that cost gas in OKB. The marketplace contract is not audited.</p>
   </footer>
 
   <div class="modal-backdrop" id="modalBackdrop" hidden>
@@ -52,6 +51,7 @@
   <script src="js/art.js"></script>
   <script src="js/logic.js"></script>
   <script src="js/tapecode.js"></script>
+  <script src="js/real.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

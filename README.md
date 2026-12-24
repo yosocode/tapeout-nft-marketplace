@@ -57,3 +57,10 @@ python3 tests/browser_test.py   # needs Python Playwright + Google Chrome
 - OKB List / Buy / Offer buttons are shown disabled and marked **Not live** until `TapeOutMarketplaceOKB` is deployed and `MARKETPLACE` in `js/tapecode.js` is set.
 - Listings on OKX belong to OKX's marketplace contracts and cannot be bought through our contract.
 - Contract source: `contracts/src/TapeOutMarketplaceOKB.sol`; tests: `cd contracts && node script/compile.js && node --test test/marketplace.test.js`.
+
+## Live OKB marketplace, OKX listings, demo off, create collection
+- `TapeOutMarketplaceOKB` deployed on X Layer mainnet at `0xaaDfEE02d7dB14d8B38443eb0584d7867fa810DE` (tx `0xc8a4b302cd69a09c849bcb6ffdf50f892cf62e264331ae2012f16659a8bd602d`). Fee 0%. `MARKETPLACE` in `js/tapecode.js` points to it. Item pages read listings/offers from the contract; approve, list, buy, offer, cancel and accept are real transactions signed by the connected wallet.
+- OKX listings: `data/okx-tapecode-listings.json` is a snapshot of OKX's public listing data (OKX blocks browser requests from other sites via CORS). Page `#/okx-listings`. Each row links to the OKX item page.
+- Example collections and faucet mint/buy/sell are turned off. Old routes show a "turned off" message.
+- `#/create`: the connected user's wallet deploys `TapeOutUserCollection` (ERC-721, `contracts/src/TapeOutUserCollection.sol`) and pays gas. New collections cannot be traded on `TapeOutMarketplaceOKB`, which only supports TapeCode-Test1.
+- Test: `python3 tests/real_site_test.py [live-url]`.

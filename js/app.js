@@ -62,7 +62,6 @@
       a.innerHTML = '<button class="btn btn-primary" data-action="connect" data-testid="header-connect">Connect wallet</button>';
     } else {
       a.innerHTML =
-        '<span class="bal bal-test" title="Local test balance, no value"><small>Faucet · test</small><span data-testid="header-faucet">' + fmt(myFaucet()) + ' faucet $BEM</span></span>' +
         '<span class="bal bal-real" title="Real on-chain $BEM on BNB Chain (read-only)"><small>Real $BEM · on-chain</small><span data-testid="header-real">' + esc(state.wallet.balance || "…") + '</span></span>' +
         '<a class="btn mono" href="#/profile" data-testid="header-address" title="Profile">' + esc(L.shortAddress(state.wallet.address)) + '</a>' +
         '<button class="btn btn-ghost btn-sm" data-action="disconnect" title="Disconnect">Disconnect</button>';
@@ -520,22 +519,18 @@
   function render() {
     var r = currentRoute();
     var html;
-    if (r.name === "home") html = homeView();
-    else if (r.name === "explore") html = exploreView();
-    else if (r.name === "collections") html = collectionsView();
+    if (r.name === "home") html = TNX.homeView(me());
     else if (r.name === "collection" && r.arg === "tapecode-test1") html = TCT.collectionView(me());
-    else if (r.name === "collection") html = collectionView(r.arg);
     else if (r.name === "tapecode") html = TCT.itemView(r.arg, me());
-    else if (r.name === "nft") html = nftView(r.arg);
-    else if (r.name === "mint") html = mintView();
-    else if (r.name === "faucet") html = faucetView();
-    else if (r.name === "profile") html = profileView();
-    else if (r.name === "activity") html = activityView();
-    else if (r.name === "how") html = howView();
+    else if (r.name === "okx-listings") html = TNX.okxView(me());
+    else if (r.name === "create") html = TNX.createView(me());
+    else if (r.name === "profile") html = TNX.profileView(me(), state.wallet);
+    else if (r.name === "how") html = TNX.howView();
+    else if (["explore", "collections", "mint", "faucet", "activity", "nft", "collection"].indexOf(r.name) >= 0) html = '<p class="empty" data-testid="turned-off">This page is turned off. <a href="#/collection/tapecode-test1">Open TapeCode-Test1</a></p>';
     else html = '<p class="empty">Page not found. <a href="#/">Go home</a></p>';
     $("#app").innerHTML = html;
     renderHeader();
-    var nav = r.name === "home" ? "" : (r.name === "collection" || r.name === "nft" || r.name === "tapecode" ? "explore" : r.name);
+    var nav = r.name === "home" ? "home" : (r.name === "collection" || r.name === "tapecode" ? "explore" : r.name);
     document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.nav === nav); });
   }
 
@@ -622,6 +617,8 @@
     if (!el) return;
     var act = el.dataset.action, id = el.dataset.id;
     if (act.indexOf("tc-") === 0 && TCT.handleAction(act, el)) return;
+    if (TNX.handleAction(act, el, me())) return;
+    if (["claim", "mint", "buy", "list", "unlist", "offer", "cancel-offer", "accept-offer", "decline-offer", "reset", "reset-confirm"].indexOf(act) >= 0) return;
     if (act === "connect") connectWallet();
     else if (act === "disconnect") disconnect();
     else if (act === "switch-bsc") switchChain();
@@ -677,8 +674,9 @@
 
   document.addEventListener("input", function (e) {
     if (TCT.handleInput(e)) return;
+    if (TNX.handleInput(e)) return;
     if (e.target.id === "pmin" || e.target.id === "pmax") return;
-    if (e.target.id === "globalQ") { state.filter.q = e.target.value; if (currentRoute().name !== "explore") { location.hash = "#/explore"; } else { var gp = e.target.selectionStart; render(); var g = $("#globalQ"); g.focus(); try { g.setSelectionRange(gp, gp); } catch (x) {} } return; }
+    if (e.target.id === "globalQ") return;
     if (e.target.id === "q") { state.filter.q = e.target.value; var pos = e.target.selectionStart; render(); var q = $("#q"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } }
   });
   document.addEventListener("change", function (e) {
@@ -687,7 +685,7 @@
   });
 
   window.addEventListener("hashchange", function () { state.colTab = "items"; render(); window.scrollTo(0, 0); });
-  var gs = $("#globalSearch"); if (gs) gs.addEventListener("submit", function (e) { e.preventDefault(); if (currentRoute().name !== "explore") location.hash = "#/explore"; });
+  var gs = $("#globalSearch"); if (gs) gs.addEventListener("submit", function (e) { e.preventDefault(); var v = ($("#globalQ").value || "").trim().replace(/^#/, ""); if (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 10000) location.hash = "#/tapecode/" + Number(v); else location.hash = "#/collection/tapecode-test1"; });
   setInterval(function () { if (currentRoute().name === "home" && $("#modalBackdrop").hidden) { state.heroIdx = (state.heroIdx + 1) % L.COLLECTIONS.length; render(); } }, 8000);
 
   // Simulated collectors act on the local example market every ~9 seconds.
@@ -716,10 +714,11 @@
     }).catch(function () {});
   }
 
+  window.__tnmRender = function () { render(); };
   TCT.setRenderer(function () {
     var n = currentRoute().name;
     var a = document.activeElement;
-    if (a && (a.tagName === "INPUT") && a.id !== "tcQ" && a.id !== "globalQ") return;
+    if (a && (a.tagName === "INPUT") && a.id !== "tcQ" && a.id !== "globalQ" && a.id !== "okxQ" && a.id !== "tcListPrice" && a.id !== "tcOfferAmt") return;
     if (!$("#modalBackdrop").hidden) return;
     render();
   });

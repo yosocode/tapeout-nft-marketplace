@@ -353,3 +353,6 @@ label{display:block;color:var(--muted);font-size:12.5px;margin:10px 0 4px}
 .table.kv td:first-child{color:var(--muted);width:150px}
 .table.kv td{word-break:break-all}
 @media (max-width:800px){.tc-feature{grid-template-columns:minmax(0,1fr)}.tc-feature-imgs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.search{min-width:120px;flex:1 1 160px}
+.account-area{flex:0 0 auto}
+.nav{flex:0 0 auto}
