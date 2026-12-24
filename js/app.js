@@ -528,7 +528,15 @@
     else if (r.name === "how") html = TNX.howView();
     else if (["explore", "collections", "mint", "faucet", "activity", "nft", "collection"].indexOf(r.name) >= 0) html = '<p class="empty" data-testid="turned-off">This page is turned off. <a href="#/collection/tapecode-test1">Open TapeCode-Test1</a></p>';
     else html = '<p class="empty">Page not found. <a href="#/">Go home</a></p>';
+    var keep = {};
+    ["tcOfferAmt", "tcListPrice"].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = [el.value, el === document.activeElement, el.selectionStart, el.selectionEnd]; });
     $("#app").innerHTML = html;
+    Object.keys(keep).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.value = keep[id][0];
+      if (keep[id][1]) { el.focus(); try { el.setSelectionRange(keep[id][2], keep[id][3]); } catch (x) {} }
+    });
     renderHeader();
     var nav = r.name === "home" ? "home" : (r.name === "collection" || r.name === "tapecode" ? "explore" : r.name);
     document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.nav === nav); });
