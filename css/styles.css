@@ -384,3 +384,6 @@ h1 .tier{font-size:14px;vertical-align:middle;margin-left:6px}
 .act-transfer{background:rgba(160,170,190,.14);color:#cfd6e4}
 .act-burn{background:rgba(255,107,107,.14);color:#ffb3b3}
 .act-listed,.act-updated,.act-sold,.act-offer,.act-offerAccepted{background:rgba(245,165,36,.16);color:#ffd27a}
+.okxbuy-price{margin:8px 0}.okxbuy-price .price{font-size:26px;font-weight:700}
+.okxbuy-checks{list-style:none;padding:0;margin:8px 0}.okxbuy-checks li{padding:2px 0}
+button.tc-okx-buy{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-decoration:underline}

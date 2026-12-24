@@ -24,7 +24,7 @@
       (me ? "" : '<button class="btn btn-lg" data-action="connect" data-testid="hero-connect">Connect wallet</button>') + '</div></div></section>' +
       T.featuredStrip() +
       '<div class="sec-head"><h2>OKX listings of TapeCode-Test1</h2><a href="#/okx-listings">See all →</a></div>' +
-      (okx ? '<p class="muted">OKX shows <b data-testid="home-okx-count">' + okx.count + '</b> TapeCode-Test1 listings, floor <b>' + esc(okx.listings[0].price) + ' OKB</b>. Snapshot from ' + esc(T.okxTime()) + '. These are OKX listings and can only be bought on OKX.</p>'
+      (okx ? '<p class="muted">OKX shows <b data-testid="home-okx-count">' + okx.count + '</b> TapeCode-Test1 listings, floor <b>' + esc(okx.listings[0].price) + ' OKB</b>. Snapshot from ' + esc(T.okxTime()) + '. ' + (window.OKXBUY && OKXBUY.enabled() ? 'These are OKX listings. Use "Buy" to buy them here with your own wallet, or open them on OKX.' : 'These are OKX listings and can only be bought on OKX.') + '</p>'
         : '<p class="muted">' + (S.okxError ? "OKX listing snapshot could not be loaded: " + esc(S.okxError) : "Loading OKX listing snapshot…") + '</p>') +
       '<div class="sec-head"><h2>Marketplace contract</h2></div>' +
       '<p class="muted">TapeOutMarketplaceOKB on X Layer: <a class="mono" href="https://www.oklink.com/x-layer/address/' + T.MARKET + '" target="_blank" rel="noopener">' + T.MARKET + '</a>. Fee 0%. The NFT stays in the seller\'s wallet until it is sold.</p>';
@@ -46,7 +46,7 @@
     T.loadOkx().then(function () { if (!C.okxLoaded) { C.okxLoaded = true; rerender(); } });
     var okx = S.okx;
     var head = '<div class="sec-head" style="margin-top:4px"><div><h1 style="margin:0">OKX listings · TapeCode-Test1 <span class="pill pill-okx">OKX</span></h1>' +
-      '<p class="muted small" style="margin:4px 0 0">Real listing prices from the OKX NFT marketplace. These are <b>OKX listings</b>: they are held by OKX\'s marketplace contracts and <b>cannot be bought through our marketplace contract</b>. Use "Buy on OKX" to buy them on OKX.</p></div></div>';
+      '<p class="muted small" style="margin:4px 0 0">Real listing prices from the OKX NFT marketplace. These are <b>OKX listings</b>: they are held by OKX\'s marketplace contracts and <b>cannot be bought through our marketplace contract</b>. ' + (window.OKXBUY && OKXBUY.enabled() ? 'Use "Buy" to buy them here: the site checks the OKX purchase transaction, then you confirm it in your own wallet. If that fails, use the OKX link.' : 'Use "Buy on OKX" to buy them on OKX.') + '</p></div></div>';
     if (!okx) return head + '<p class="empty">' + (S.okxError ? "The OKX listing snapshot could not be loaded (" + esc(S.okxError) + "). No prices are shown." : "Loading OKX listings…") + '</p>';
     var note = '<div class="tc-status" data-testid="okx-snapshot-note"><b>Snapshot, not live.</b> Your browser cannot read OKX directly because OKX does not allow other websites to fetch its data (CORS). ' +
       'These listings were copied from OKX\'s public listing data on <b data-testid="okx-time">' + esc(T.okxTime()) + '</b>. Prices may have changed on OKX since then; the OKX page shows the current price.</div>';
@@ -69,7 +69,7 @@
         '<td><b data-testid="okx-price">' + esc(l.price) + ' ' + esc(l.currency) + '</b>' + (l.usd ? '<div class="small muted">about $' + esc(Number(l.usd).toFixed(2)) + '</div>' : "") + '</td>' +
         '<td class="mono">' + esc(mine ? "You" : short(l.owner)) + '</td>' +
         '<td class="small muted">' + (l.expiresAt ? esc(new Date(l.expiresAt).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric" })) : "—") + '</td>' +
-        '<td><a class="btn btn-sm btn-primary" href="' + T.okxUrl(l.tokenId) + '" target="_blank" rel="noopener" data-testid="okx-buy-link">' + (mine ? "View on OKX ↗" : "Buy on OKX ↗") + '</a></td></tr>';
+        '<td>' + (window.OKXBUY ? OKXBUY.buttonHtml(l.tokenId, mine, "btn btn-sm btn-primary", "okx-buy-link") : '<a class="btn btn-sm btn-primary" href="' + T.okxUrl(l.tokenId) + '" target="_blank" rel="noopener" data-testid="okx-buy-link">' + (mine ? "View on OKX ↗" : "Buy on OKX ↗") + '</a>') + '</td></tr>';
     }).join("");
     return head + note +
       '<div class="explore-bar tc-bar"><input type="search" id="okxQ" placeholder="Search by token number" value="' + esc(C.q) + '" aria-label="Search OKX listings by token number" data-testid="okx-search" />' +
@@ -201,7 +201,7 @@
       '<article><h3>1. Connect your wallet</h3><p>Connect MetaMask, OKX Wallet or Rabby. Switch to X Layer (chain 196) when asked.</p></article>' +
       '<article><h3>2. Sell</h3><p>Open a TapeCode-Test1 NFT you own, approve the marketplace for it, then list it for a price in OKB. The NFT stays in your wallet until it sells.</p></article>' +
       '<article><h3>3. Buy or offer</h3><p>Buy a listed NFT for its OKB price, or make an OKB offer. Offers are held in the contract until accepted or cancelled.</p></article>' +
-      '<article><h3>4. OKX listings</h3><p>OKX listings are shown for reference with a link to OKX. They cannot be bought through our contract.</p></article>' +
+      '<article><h3>4. OKX listings</h3><p>OKX listings are shown for reference. They cannot be bought through our contract.' + (window.OKXBUY && OKXBUY.enabled() ? ' You can buy them on this site: the site checks the OKX purchase transaction, then you confirm it in your own wallet.' : ' They are bought on OKX.') + '</p></article>' +
       '</div><h2>Safety</h2><ul><li>This site never asks for a private key or seed phrase.</li><li>Every transaction is shown and confirmed in your own wallet.</li><li>The marketplace contract is not audited.</li></ul></section>';
   }
 

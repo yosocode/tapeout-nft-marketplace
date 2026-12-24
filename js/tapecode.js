@@ -287,8 +287,8 @@
     if (!l) return '<div class="tc-okx" data-testid="tc-okx-item"><span class="pill pill-okx">OKX</span> Not listed on OKX in the OKX snapshot from ' + esc(okxTime()) + '.</div>';
     var mine = me && l.owner && l.owner.toLowerCase() === me.toLowerCase();
     return '<div class="tc-okx" data-testid="tc-okx-item"><span class="pill pill-okx">OKX listing</span> Listed on OKX for <b>' + esc(l.price) + ' ' + esc(l.currency) + '</b>' + (l.usd ? ' <span class="muted small">(about $' + esc(Number(l.usd).toFixed(2)) + ')</span>' : '') +
-      '. This is an OKX listing, not a listing in our contract, so it cannot be bought here. ' +
-      (mine ? 'You are the seller on OKX.' : '<a class="btn btn-sm" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-okx-link">Buy on OKX ↗</a>') +
+      '. This is an OKX listing, not a listing in our contract, so it cannot be bought through our contract. ' +
+      (mine ? 'You are the seller on OKX.' : (window.OKXBUY ? OKXBUY.buttonHtml(id, false, "btn btn-sm", "tc-okx-link") : '<a class="btn btn-sm" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-okx-link">Buy on OKX ↗</a>')) +
       '<div class="small muted">OKX data snapshot from ' + esc(okxTime()) + '.</div></div>';
   }
   function okbButtons(kind, id, me) {
@@ -338,7 +338,7 @@
     var burned = o === DEAD;
     var okx = S.okxMap && S.okxMap[id];
     var okxLine = okx ? '<div class="tc-card-okx" data-testid="tc-card-okx"><span class="pill pill-okx">OKX listing</span> <b>' + esc(okx.price) + ' ' + esc(okx.currency) + '</b>' +
-      (me && okx.owner && okx.owner.toLowerCase() === me.toLowerCase() ? '' : ' <a class="tc-okx-buy" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-card-okx-buy">Buy on OKX ↗</a>') + '</div>' : "";
+      (me && okx.owner && okx.owner.toLowerCase() === me.toLowerCase() ? '' : ' ' + (window.OKXBUY ? OKXBUY.buttonHtml(id, false, "tc-okx-buy", "tc-card-okx-buy") : '<a class="tc-okx-buy" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-card-okx-buy">Buy on OKX ↗</a>')) + '</div>' : "";
     return '<article class="nft-card tc-card" data-testid="tc-card" data-id="' + id + '">' +
       '<a class="thumb" href="#/tapecode/' + id + '">' + imgHtml(id) + '<span class="corner">' + (burned ? '<span class="pill pill-example">Burned</span>' : (me && o === me.toLowerCase() ? '<span class="pill pill-you">Yours</span>' : '')) + tierPill(id) + '</span></a>' +
       '<div class="body"><a class="nft-col" href="#/collection/tapecode-test1">TapeCode-Test1</a>' +
