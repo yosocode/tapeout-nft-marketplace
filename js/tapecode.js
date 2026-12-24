@@ -19,7 +19,8 @@
     page: 1, q: "", hideBurned: true, mineOnly: false,
     okb: {}, // connected wallet OKB balance text
     scan: null,
-    mk: {}, busy: null, msg: null, feeBps: null, pending: 0n, okx: null, okxPromise: null, tiers: null, tiersPromise: null, tier: "all"
+    mk: {}, busy: null, msg: null, feeBps: null, pending: 0n, okx: null, okxPromise: null, tiers: null, tiersPromise: null, tier: "all",
+    ours: { status: "idle", ids: [], map: {}, error: null, scannedTo: null }
   };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -235,6 +236,67 @@
     return t ? '<span class="pill tier tier-' + t.code + '" data-testid="tc-tier">' + esc(t.name) + '</span>' : "";
   }
 
+  // ---------- our marketplace listings (TapeOutMarketplaceOKB events, checked with getListing) ----------
+  var MK_DEPLOY_BLOCK = 79332905;
+  var MK_TOPICS = ["0x50955776c5778c3b7d968d86d8c51fb6b29a7a74c20866b533268e209fc08343", "0x12c99cd0f6fcebd91334e20ecf2e71f6736c34eca3ff26e6b2d767cff812db39",
+    "0x8e25282255ab31897df2b0456bb993ac7f84d376861aefd84901d2d63a7428a2", "0xa70b1a854695e7921b122988e216d3a6cd10ed799017c67b1ff231967e6bf56d"];
+  function rpcAny(method, params) {
+    function attempt(k) {
+      return fetch(RPCS[k % RPCS.length], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) })
+        .then(function (r) { if (!r.ok) throw new Error("RPC " + r.status); return r.json(); })
+        .then(function (j) { if (j.error) throw new Error(j.error.message || "RPC error"); return j.result; })
+        .catch(function (e) { if (k + 1 < RPCS.length) return attempt(k + 1); throw e; });
+    }
+    return attempt(0);
+  }
+  function loadOurListings() {
+    var O = S.ours;
+    if (O.status === "loading") return Promise.resolve(O);
+    // After a completed scan, only look for new blocks, and at most once a minute.
+    if (O.status === "done" && O.doneAt && Date.now() - O.doneAt < 60000) return Promise.resolve(O);
+    var from0 = O.scannedTo ? O.scannedTo + 1 : MK_DEPLOY_BLOCK;
+    var seen = {};
+    O.ids.forEach(function (id) { seen[id] = true; });
+    O.status = "loading";
+    return rpcAny("eth_blockNumber", []).then(function (bn) {
+      var latest = parseInt(bn, 16);
+      var ranges = [];
+      for (var b = from0; b <= latest; b += 100) ranges.push([b, Math.min(b + 99, latest)]); // public RPCs allow 100 blocks per eth_getLogs
+      var next = 0;
+      function worker() {
+        if (next >= ranges.length) return Promise.resolve();
+        var rg = ranges[next++];
+        return rpcAny("eth_getLogs", [{ address: MARKETPLACE, fromBlock: "0x" + rg[0].toString(16), toBlock: "0x" + rg[1].toString(16) }]).then(function (logs) {
+          logs.forEach(function (lg) { if (MK_TOPICS.indexOf(lg.topics[0]) >= 0 && lg.topics[1]) seen[Number(BigInt(lg.topics[1]))] = true; });
+          return worker();
+        });
+      }
+      var ws = [];
+      for (var w = 0; w < 4; w++) ws.push(worker());
+      return Promise.all(ws).then(function () {
+        var cands = Object.keys(seen).map(Number).filter(isId);
+        var checks = [];
+        for (var i = 0; i < cands.length; i += 10) {
+          (function (part) {
+            checks.push(rpcBatch(part.map(function (id) { return { to: MARKETPLACE, data: "0x107a274a" + pad(id) }; })).then(function (res) {
+              part.forEach(function (id, k) {
+                var x = res[k];
+                if (!x || !x.result) throw new Error("listing read failed");
+                var ww = words(x.result);
+                var seller = addrOf(ww[0]), price = BigInt("0x" + ww[1]), valid = BigInt("0x" + ww[3]) === 1n;
+                if (valid && seller && seller !== "0x0000000000000000000000000000000000000000") O.map[id] = { seller: seller, price: price };
+                else delete O.map[id];
+              });
+            }));
+          })(cands.slice(i, i + 10));
+        }
+        return Promise.all(checks).then(function () {
+          O.ids = cands; O.scannedTo = latest; O.status = "done"; O.doneAt = Date.now(); O.error = null; scheduleRender();
+        });
+      });
+    }).catch(function (e) { O.status = "error"; O.error = String(e.message || e); scheduleRender(); });
+  }
+
   // ---------- OKX listings snapshot ----------
   function loadOkx() {
     if (S.okxPromise) return S.okxPromise;
@@ -343,8 +405,37 @@
       '<a class="thumb" href="#/tapecode/' + id + '">' + imgHtml(id) + '<span class="corner">' + (burned ? '<span class="pill pill-example">Burned</span>' : (me && o === me.toLowerCase() ? '<span class="pill pill-you">Yours</span>' : '')) + tierPill(id) + '</span></a>' +
       '<div class="body"><a class="nft-col" href="#/collection/tapecode-test1">TapeCode-Test1</a>' +
       '<a class="nft-name" href="#/tapecode/' + id + '">TapeCode-Test1 #' + id + '</a>' +
-      '<div class="nft-meta"><div><small>OKB price</small><span class="muted small">Not listed here</span></div>' +
+      '<div class="nft-meta"><div>' + (S.ours.map[id] ? '<small>This site · 0% fee</small><span data-testid="tc-card-ours"><b>' + fmtOkb(S.ours.map[id].price) + '</b> OKB</span>' : '<small>OKB price</small><span class="muted small">Not listed here</span>') + '</div>' +
       '<div style="text-align:right"><small>Owner</small><span class="small mono" data-testid="tc-card-owner">' + esc(ownerLabel(o, me)) + '</span></div></div>' + okxLine + '</div></article>';
+  }
+
+  function listedMode() { return /^#\/?collection\/tapecode-test1\/listed\/?$/.test(location.hash); }
+  function okxPriceWei(l) {
+    var str = String(l.price), parts = str.split(".");
+    return BigInt(parts[0] || "0") * 10n ** 18n + BigInt(((parts[1] || "") + "000000000000000000").slice(0, 18));
+  }
+  function listedPrice(id) {
+    var a = S.ours.map[id], b = S.okxMap && S.okxMap[id];
+    var p = [];
+    if (a) p.push(a.price);
+    if (b) p.push(okxPriceWei(b));
+    if (!p.length) return null;
+    return p.reduce(function (x, y) { return y < x ? y : x; });
+  }
+  function listedIds(me) {
+    var set = {};
+    Object.keys(S.ours.map).forEach(function (id) { set[id] = true; });
+    if (S.okxMap) Object.keys(S.okxMap).forEach(function (id) { set[id] = true; });
+    var ids = Object.keys(set).map(Number);
+    var q = S.q.trim().replace(/^#/, "");
+    if (q && /^\d+$/.test(q)) ids = ids.filter(function (x) { return String(x).indexOf(q) === 0; });
+    if (S.tier !== "all" && S.tiers) ids = ids.filter(function (x) { var t = tierOf(x); return t && t.code === S.tier; });
+    if (S.mineOnly && me) {
+      var mine = me.toLowerCase();
+      ids = ids.filter(function (x) { var a = S.ours.map[x], b = S.okxMap && S.okxMap[x]; return (a && a.seller === mine) || (b && b.owner && b.owner.toLowerCase() === mine); });
+    }
+    ids.sort(function (x, y) { var px = listedPrice(x), py = listedPrice(y); if (px == null || py == null) return px == null ? 1 : -1; return px < py ? -1 : px > py ? 1 : x - y; });
+    return ids;
   }
 
   function filteredIds(me) {
@@ -393,7 +484,9 @@
     }
     if (me && S.okb[me.toLowerCase()] == null) { S.okb[me.toLowerCase()] = "…"; readOkb(me).then(scheduleRender); }
     var st = snapshotStats();
-    var ids = S.snap ? filteredIds(me) : [];
+    var listed = listedMode();
+    if (listed) loadOurListings();
+    var ids = S.snap ? (listed ? listedIds(me) : filteredIds(me)) : [];
     var pages = Math.max(1, Math.ceil(ids.length / PAGE));
     if (S.page > pages) S.page = pages;
     var vis = ids.slice((S.page - 1) * PAGE, S.page * PAGE);
@@ -401,6 +494,7 @@
     var grid;
     if (!S.snap && !S.snapError) grid = '<p class="empty">Loading TapeCode-Test1 from X Layer…</p>';
     else if (S.snapError) grid = '<p class="empty">Could not load the token index (' + esc(S.snapError) + '). Open an item by number, for example <a href="#/tapecode/1">#1</a>.</p>';
+    else if (!vis.length && listed) grid = '<p class="empty" data-testid="tc-listed-empty">' + (S.ours.status === "loading" || (!S.okx && !S.okxError) ? "Loading listings…" : "No listings match.") + '</p>';
     else if (!vis.length) grid = '<p class="empty">' + (S.mineOnly ? (me ? "This wallet does not own any TapeCode-Test1 NFTs (checked against X Layer owners)." : "Connect your wallet to see your TapeCode-Test1 NFTs.") : "No tokens match.") + '</p>';
     else grid = '<div class="nft-grid" data-testid="tc-grid">' + vis.map(function (id) { return card(id, me); }).join("") + '</div>';
     var pager = ids.length > PAGE ? '<div class="tc-pager"><button class="btn" data-action="tc-page" data-dir="-1"' + (S.page <= 1 ? " disabled" : "") + '>← Previous</button>' +
@@ -413,9 +507,16 @@
       (me ? '<div><small>Your OKB · X Layer</small><b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></div>' : "") + '</div></div>' +
       '<p class="col-desc">Real TapeCode-Test1 NFTs on X Layer. Token numbers, owners and metadata (images and traits) are read live from the X Layer contract and nft.taperelay.com. <a href="' + OKX + '" target="_blank" rel="noopener">View on OKX ↗</a></p>' +
       statusBox() + '</div>' +
-      '<div class="col-content"><div class="explore-bar tc-bar">' +
+      '<div class="col-content">' +
+      '<div class="status-tabs tc-view-tabs" data-testid="tc-view-tabs"><a class="btn btn-sm' + (listed ? "" : " btn-primary") + '" href="#/collection/tapecode-test1" data-testid="tc-view-all">All items</a> ' +
+      '<a class="btn btn-sm' + (listed ? " btn-primary" : "") + '" href="#/collection/tapecode-test1/listed" data-testid="tc-view-listed">For sale</a></div>' +
+      (listed ? '<div class="tc-status" data-testid="tc-listed-note"><b>For sale:</b> listings on this site (our contract, 0% fee) and <span class="pill pill-okx">OKX listing</span>s together, sorted by lowest price. ' +
+        'OKX listings carry a 1% OKX fee, which is included in the OKX price shown. ' + (window.OKXBUY && OKXBUY.enabled() ? 'Use "Buy" on an OKX listing to buy it here with your own wallet.' : 'OKX listings are bought on OKX.') +
+        ' OKX prices are from the OKX snapshot of ' + esc(okxTime() || "…") + ' and can change; the live OKX price is shown before you confirm.' +
+        (S.ours.status === "error" ? ' <span class="down">Listings on this site could not be read right now (' + esc(S.ours.error) + ').</span>' : (S.ours.status !== "done" ? ' <span class="muted">Reading listings on this site from X Layer…</span>' : ' <span data-testid="tc-ours-count">Listings on this site: ' + Object.keys(S.ours.map).length + '.</span>')) + '</div>' : "") +
+      '<div class="explore-bar tc-bar">' +
       '<input type="search" id="tcQ" placeholder="Search by token number, e.g. 1147" value="' + esc(S.q) + '" aria-label="Search TapeCode-Test1 by token number" data-testid="tc-search" />' +
-      '<span class="count" data-testid="tc-count">' + ids.length.toLocaleString("en-US") + ' items</span>' +
+      '<span class="count" data-testid="tc-count">' + ids.length.toLocaleString("en-US") + (listed ? ' listings' : ' items') + '</span>' +
       '<div class="status-tabs"><button class="' + (S.hideBurned ? " on" : "") + '" data-action="tc-burned">' + (S.hideBurned ? "Burned hidden" : "Burned shown") + '</button>' +
       '<button class="' + (S.mineOnly ? "on" : "") + '" data-action="tc-mine" data-testid="tc-mine">Owned by me</button></div></div>' +
       tierBar() + grid + pager +
@@ -534,7 +635,7 @@
     NFT: NFT, CHAIN_ID: CHAIN_ID, MARKETPLACE: MARKETPLACE,
     setRenderer: function (fn) { rerender = fn; },
     collectionView: collectionView, itemView: itemView, featuredStrip: featuredStrip, collectionCard: collectionCard,
-    handleAction: handleAction, handleInput: handleInput,
+    handleAction: handleAction, handleInput: handleInput, listedMode: listedMode,
     loadOkx: loadOkx, loadMeta: loadMeta, imgHtml: imgHtml, tokenState: tok, okxUrl: okxUrl, okxTime: okxTime, state: S, sendTx: sendTx, ensureXLayer: ensureXLayer, waitReceipt: waitReceipt, rpcRaw: rpcRaw, esc: esc, short: short, MARKET: MARKETPLACE,
     _state: S
   };

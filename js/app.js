@@ -522,7 +522,7 @@
     if (r.name === "home") html = TNX.homeView(me());
     else if (r.name === "collection" && r.arg === "tapecode-test1") html = TCT.collectionView(me());
     else if (r.name === "tapecode") html = TCT.itemView(r.arg, me());
-    else if (r.name === "okx-listings") html = TNX.okxView(me());
+    else if (r.name === "okx-listings") { history.replaceState(null, "", location.pathname + location.search + "#/collection/tapecode-test1/listed"); r = currentRoute(); html = TCT.collectionView(me()); }
     else if (r.name === "activity") html = TACT.activityView(me());
     else if (r.name === "create") html = TNX.createView(me());
     else if (r.name === "profile") html = TNX.profileView(me(), state.wallet);

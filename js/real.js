@@ -19,11 +19,11 @@
       '<h1>TapeOut NFT Marketplace</h1>' +
       '<p>Buy and sell real <b>TapeCode-Test1</b> NFTs with <b>OKB</b> through our own marketplace contract on X Layer. Connect your wallet to list, buy or make offers. Your wallet signs every transaction.</p>' +
       '<div class="hero-actions"><a class="btn btn-primary btn-lg" href="#/collection/tapecode-test1" data-testid="hero-collection">Open TapeCode-Test1</a>' +
-      '<a class="btn btn-lg" href="#/okx-listings" data-testid="hero-okx">OKX listings</a>' +
+      '<a class="btn btn-lg" href="#/collection/tapecode-test1/listed" data-testid="hero-okx">For sale</a>' +
       '<a class="btn btn-lg btn-outline" href="#/create" data-testid="hero-create">Create NFT collection</a>' +
       (me ? "" : '<button class="btn btn-lg" data-action="connect" data-testid="hero-connect">Connect wallet</button>') + '</div></div></section>' +
       T.featuredStrip() +
-      '<div class="sec-head"><h2>OKX listings of TapeCode-Test1</h2><a href="#/okx-listings">See all →</a></div>' +
+      '<div class="sec-head"><h2>OKX listings of TapeCode-Test1</h2><a href="#/collection/tapecode-test1/listed">See all for sale →</a></div>' +
       (okx ? '<p class="muted">OKX shows <b data-testid="home-okx-count">' + okx.count + '</b> TapeCode-Test1 listings, floor <b>' + esc(okx.listings[0].price) + ' OKB</b>. Snapshot from ' + esc(T.okxTime()) + '. ' + (window.OKXBUY && OKXBUY.enabled() ? 'These are OKX listings. Use "Buy" to buy them here with your own wallet, or open them on OKX.' : 'These are OKX listings and can only be bought on OKX.') + '</p>'
         : '<p class="muted">' + (S.okxError ? "OKX listing snapshot could not be loaded: " + esc(S.okxError) : "Loading OKX listing snapshot…") + '</p>') +
       '<div class="sec-head"><h2>Marketplace contract</h2></div>' +
