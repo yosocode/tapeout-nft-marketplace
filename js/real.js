@@ -185,14 +185,15 @@
 
   // ---------- profile ----------
   function profileView(me, wallet) {
-    if (!me) return '<h1>Profile</h1><div class="notice" data-testid="connect-prompt"><b>Main account</b><p>Connect a browser wallet to see your profile.</p>' + (window.ethereum ? '<button class="btn btn-primary" data-action="connect" style="margin-top:10px">Connect wallet</button>' : '') + '</div>';
-    if (S.okb[me.toLowerCase()] == null) { S.okb[me.toLowerCase()] = "…"; }
+    if (!me) return '<h1>Profile</h1><div class="notice" data-testid="connect-prompt"><b>Main account</b><p>Connect a browser wallet to see your profile.</p>' + (window.ethereum ? '<button class="btn btn-primary" data-action="connect" data-testid="profile-connect" style="margin-top:10px">Connect wallet</button>' : '<p>No browser wallet detected. Install MetaMask, OKX Wallet or Rabby, then reload.</p>') + '</div>';
+    if (S.okb[me.toLowerCase()] == null && T.readOkb) { S.okb[me.toLowerCase()] = "…"; T.readOkb(me).then(rerender); }
     var chain = wallet.chainId ? (parseInt(wallet.chainId, 16) === XLAYER ? "X Layer" : "Chain " + parseInt(wallet.chainId, 16)) : "…";
     var mine = C.created.filter(function (c) { return c.deployer.toLowerCase() === me.toLowerCase(); });
     return '<h1>Profile</h1><div class="panel" data-testid="real-profile"><p>Wallet <span class="mono" data-testid="profile-address">' + esc(me) + '</span></p>' +
       '<p>Network: <b>' + esc(chain) + '</b></p><p>Real $BEM on BNB Chain (read-only): <b data-testid="profile-real">' + esc(wallet.balance || "…") + '</b></p>' +
       '<p>OKB on X Layer: <b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></p>' +
-      '<p><a href="#/collection/tapecode-test1">See your TapeCode-Test1 NFTs</a> · <a href="#/create">Create an NFT collection</a></p>' +
+      '<p><a href="#/create">Create an NFT collection</a> · <button class="btn btn-sm" data-action="disconnect" data-testid="profile-disconnect">Disconnect wallet</button></p>' +
+      (T.profileNftsHtml ? T.profileNftsHtml(me) : '') +
       (mine.length ? '<p>Collections you deployed: ' + mine.map(function (c) { return '<a class="mono" href="https://www.oklink.com/x-layer/address/' + esc(c.address) + '" target="_blank" rel="noopener">' + esc(c.name) + '</a>'; }).join(", ") + '</p>' : "") + '</div>';
   }
 
@@ -208,6 +209,7 @@
   function handleAction(act, el, me) {
     if (act === "okx-page") { C.page = Math.max(1, C.page + Number(el.dataset.dir)); rerender(); window.scrollTo(0, 0); return true; }
     if (act === "cc-deploy") { if (me) deployCollection(me); return true; }
+    if (act === "profile-retry") { if (T.resetProfile) T.resetProfile(); rerender(); return true; }
     if (act === "cc-mint") { if (me) mintCreated(me, Number(el.dataset.idx)); return true; }
     return false;
   }

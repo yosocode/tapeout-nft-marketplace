@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TapeOut NFT Marketplace · X Layer · OKB</title>
   <meta name="description" content="Unofficial TapeOut NFT marketplace on X Layer. Buy and sell real TapeCode-Test1 NFTs with OKB through our marketplace contract, view OKX listings, and deploy your own NFT collection." />
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="assets/favicon-32.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="css/styles.css" />
@@ -15,7 +15,7 @@
 
   <header class="topbar">
     <a class="brand" href="#/" aria-label="TapeOut NFT Marketplace home">
-      <img src="assets/favicon.svg" alt="" width="32" height="32" />
+      <img src="assets/logo.png" alt="" width="32" height="32" />
       <span class="brand-text">TapeOut <b>NFT</b></span>
     </a>
     <nav class="nav" id="nav" aria-label="Main">
@@ -24,11 +24,13 @@
       <a href="#/activity" data-nav="activity" class="nav-btn">Activity</a>
       <a href="#/create" data-nav="create" class="nav-btn">Create collection</a>
       <a href="#/how" data-nav="how" class="nav-btn">How it works</a>
+      <a href="#/profile" data-nav="profile" class="nav-btn" data-testid="nav-profile">Profile</a>
     </nav>
     <form class="search" id="globalSearch" role="search">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input type="search" id="globalQ" placeholder="Search TapeCode-Test1 by token #" aria-label="Search NFTs and collections" autocomplete="off" />
     </form>
+    <div class="lang-switch" id="langSwitch" role="group" aria-label="Language / 语言"><button type="button" data-lang="en" data-testid="lang-en">EN</button><button type="button" data-lang="zh" data-testid="lang-zh">中文</button></div>
     <div class="account-area" id="accountArea"></div>
   </header>
 
@@ -36,7 +38,7 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <div class="footer-brand"><img src="assets/favicon.svg" alt="" width="28" height="28" /><b>TapeOut NFT Marketplace</b><span class="pill pill-real">X Layer</span></div>
+      <div class="footer-brand"><img src="assets/logo.png" alt="" width="28" height="28" /><b>TapeOut NFT Marketplace</b><span class="pill pill-real">X Layer</span></div>
       <div class="footer-links"><a href="#/collection/tapecode-test1">TapeCode-Test1</a><a href="#/collection/tapecode-test1/listed">For sale</a><a href="#/activity">Activity</a><a href="#/create">Create collection</a><a href="#/profile">Profile</a><a href="#/how">How it works</a><a href="https://github.com/yosocode/tapeout-nft-marketplace" target="_blank" rel="noopener">GitHub</a></div>
     </div>
     <p><b>Unofficial community marketplace.</b> Not affiliated with or endorsed by TapeOut, X Layer or OKX. TapeCode-Test1 is a real X Layer collection. OKX listings are shown for reference. They belong to the OKX marketplace, not our contract.</p>
@@ -56,5 +58,8 @@
   <script src="js/real.js"></script>
   <script src="js/activity.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/usdt.js"></script>
+  <script src="js/i18n-zh.js"></script>
+  <script src="js/i18n.js"></script>
 </body>
 </html>

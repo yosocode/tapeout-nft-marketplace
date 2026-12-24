@@ -297,6 +297,68 @@
     }).catch(function (e) { O.status = "error"; O.error = String(e.message || e); scheduleRender(); });
   }
 
+  // ---------- collection stats (OKX live stats via our backend, plus our contract) ----------
+  var CS = { data: null, error: null, loading: false, at: 0 };
+  function statsApi() {
+    var api = String(window.OKX_BUY_API || "").replace(/\/+$/, "");
+    return api;
+  }
+  function loadCollectionStats() {
+    if (CS.loading || (CS.at && Date.now() - CS.at < 60000)) return;
+    var api = statsApi();
+    if (!api) { CS.error = "no backend"; CS.at = Date.now(); return; }
+    CS.loading = true;
+    fetch(api + "/api/okx/collection-stats").then(function (r) { return r.json(); }).then(function (j) {
+      CS.loading = false; CS.at = Date.now();
+      if (j && j.ok) { CS.data = j; CS.error = null; } else CS.error = (j && j.error) || "failed";
+      scheduleRender();
+    }).catch(function (e) { CS.loading = false; CS.at = Date.now(); CS.error = String(e.message || e); scheduleRender(); });
+  }
+  function fmtStat(x, dp) {
+    if (x == null || x === "") return null;
+    var n = Number(x);
+    if (!isFinite(n)) return null;
+    return n.toLocaleString("en-US", { maximumFractionDigits: dp == null ? 4 : dp });
+  }
+  function dhTime(iso) {
+    try { return new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " (Dhaka time)"; } catch (e) { return ""; }
+  }
+  function collectionStatsHtml(st, me) {
+    loadCollectionStats();
+    loadOurListings();
+    var d = CS.data;
+    var okxSnap = S.okx && S.okx.listings && S.okx.listings.length ? S.okx.listings.slice().sort(function (a, b) { return Number(a.price) - Number(b.price); })[0] : null;
+    var oursIds = Object.keys(S.ours.map);
+    var oursFloor = null;
+    oursIds.forEach(function (id) { var p = S.ours.map[id].price; if (oursFloor == null || p < oursFloor) oursFloor = p; });
+    // Floor: lowest of live OKX floor (or OKX snapshot if live stats are unavailable) and our contract's listings.
+    var okxFloor = d && d.floorOkb ? Number(d.floorOkb) : (okxSnap ? Number(okxSnap.price) : null);
+    var okxFloorLabel = d && d.floorOkb ? "OKX live" : "OKX snapshot";
+    var floorVal, floorSrc;
+    if (oursFloor != null && (okxFloor == null || Number(fmtOkb(oursFloor)) < okxFloor)) { floorVal = fmtOkb(oursFloor); floorSrc = "this site"; }
+    else { floorVal = okxFloor != null ? fmtStat(okxFloor) : null; floorSrc = okxFloorLabel; }
+    var bid = d ? d.bestOfferOkb : null;
+    var bidHtml = !d ? (CS.error ? '<span class="muted small">Unavailable</span>' : "…") : (bid ? fmtStat(bid) + ' <span class="small muted">OKB</span>' : '<span class="muted small">No bids</span>');
+    var okxListed = d && d.listed != null ? d.listed : (S.okx ? S.okx.count : null);
+    var listedTotal = okxListed != null && S.ours.status === "done" ? okxListed + oursIds.length : null;
+    function cell(label, value, testid, sub) {
+      return '<div><small>' + label + '</small><b data-testid="' + testid + '">' + value + '</b>' + (sub ? '<span class="stat-src">' + sub + '</span>' : "") + '</div>';
+    }
+    return '<div class="col-stats" data-testid="tc-stats">' +
+      cell("Floor price", floorVal ? floorVal + ' <span class="small muted">OKB</span>' : (CS.error && !okxSnap ? '<span class="muted small">Unavailable</span>' : "…"), "tc-floor", floorVal ? floorSrc : "") +
+      cell("Highest bid", bidHtml, "tc-top-bid", d ? "OKX best collection offer" : "") +
+      cell("Listed", listedTotal != null ? listedTotal.toLocaleString("en-US") : (okxListed != null ? okxListed.toLocaleString("en-US") : "…"), "tc-listed", okxListed != null ? ("OKX " + okxListed + " · this site " + (S.ours.status === "done" ? oursIds.length : "…")) : "") +
+      cell("Total volume", d && d.totalVolumeOkb ? fmtStat(d.totalVolumeOkb, 2) + ' <span class="small muted">OKB</span>' : (CS.error ? '<span class="muted small">Unavailable</span>' : "…"), "tc-volume", d ? "OKX" : "") +
+      cell("Items", "10,000", "tc-items") +
+      cell("Owners", st ? st.owners.toLocaleString("en-US") : "…", "tc-owners") +
+      cell("Burned", st ? st.burned.toLocaleString("en-US") : "…", "tc-burned") +
+      (me ? cell("Your OKB · X Layer", esc(S.okb[me.toLowerCase()] || "…"), "tc-okb") : "") +
+      '</div>' +
+      '<p class="small muted stat-note" data-testid="tc-stats-note">' +
+      (d ? 'Floor, highest bid, listed count and total volume are read from OKX' + (d.fetchedAt ? ' (' + esc(dhTime(d.fetchedAt)) + ')' : '') + '. ' : (CS.error ? 'Live OKX stats could not be loaded, so the floor uses the OKX snapshot from ' + esc(okxTime() || "…") + '. ' : 'Loading live OKX stats… ')) +
+      'Our marketplace contract has ' + (S.ours.status === "done" ? oursIds.length + ' listing' + (oursIds.length === 1 ? '' : 's') : '…') + ' and no sales or offers on record.</p>';
+  }
+
   // ---------- OKX listings snapshot ----------
   function loadOkx() {
     if (S.okxPromise) return S.okxPromise;
@@ -503,8 +565,7 @@
     return '<div class="col-page tc-page" data-testid="tc-collection"><div class="col-banner"><div class="bg">' + tcBannerImgs() + '</div></div>' +
       '<div class="col-info"><div class="col-ava">' + pfpHtml() + '</div>' +
       '<div class="col-title"><div><h1>TapeCode-Test1</h1><div class="col-sub"><span class="pill pill-real">Real collection · X Layer</span><span>ERC-721 · TCT1</span><span>· <a class="mono" href="https://www.oklink.com/x-layer/token/' + NFT + '" target="_blank" rel="noopener">' + short(NFT) + '</a></span></div></div>' +
-      '<div class="col-stats"><div><small>Items</small><b>10,000</b></div><div><small>Owners</small><b data-testid="tc-owners">' + (st ? st.owners.toLocaleString("en-US") : "…") + '</b></div><div><small>Burned</small><b>' + (st ? st.burned.toLocaleString("en-US") : "…") + '</b></div><div><small>OKB trading (this site)</small><b class="small">Live</b></div>' +
-      (me ? '<div><small>Your OKB · X Layer</small><b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></div>' : "") + '</div></div>' +
+      collectionStatsHtml(st, me) + '</div>' +
       '<p class="col-desc">Real TapeCode-Test1 NFTs on X Layer. Token numbers, owners and metadata (images and traits) are read live from the X Layer contract and nft.taperelay.com. <a href="' + OKX + '" target="_blank" rel="noopener">View on OKX ↗</a></p>' +
       statusBox() + '</div>' +
       '<div class="col-content">' +
@@ -631,12 +692,62 @@
     return true;
   }
 
+  // ---------- wallet holdings (profile) ----------
+  var PF = { addr: null, status: "idle", ids: [], error: null };
+  function profileIds() { return PF.ids; }
+  function loadProfileNfts(addr) {
+    addr = addr.toLowerCase();
+    if (PF.addr === addr && PF.status !== "error") return;
+    PF.addr = addr; PF.status = "loading"; PF.ids = []; PF.error = null;
+    loadSnapshot().then(function () {
+      if (PF.addr !== addr) return null;
+      var cand = {};
+      if (S.snap) for (var i = 1; i <= TOTAL; i++) if (snapOwner(i) === addr) cand[i] = true;
+      // Tokens received after the owner snapshot: scan Transfer logs to this wallet since the snapshot block.
+      var from = S.snap ? Number(S.snap.snapshotBlock) + 1 : null;
+      if (from == null) return null;
+      return rpcAny("eth_blockNumber", []).then(function (bn) {
+        var latest = parseInt(bn, 16), ranges = [];
+        for (var b = from; b <= latest; b += 100) ranges.push([b, Math.min(b + 99, latest)]);
+        var next = 0;
+        var topicTo = "0x" + addr.slice(2).padStart(64, "0");
+        function worker() {
+          if (next >= ranges.length) return Promise.resolve();
+          var rg = ranges[next++];
+          return rpcAny("eth_getLogs", [{ address: NFT, fromBlock: "0x" + rg[0].toString(16), toBlock: "0x" + rg[1].toString(16), topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", null, topicTo] }]).then(function (logs) {
+            logs.forEach(function (lg) { if (lg.topics[3]) cand[Number(BigInt(lg.topics[3]))] = true; });
+            return worker();
+          });
+        }
+        return Promise.all([worker(), worker()]).then(function () { return cand; });
+      });
+    }).then(function (cand) {
+      if (PF.addr !== addr) return;
+      var ids = Object.keys(cand || {}).map(Number).filter(isId);
+      return refreshOwners(ids).then(function () {
+        if (PF.addr !== addr) return;
+        PF.ids = ids.filter(function (id) { var t = S.tokens[id]; return t && t.ownerLive && t.owner === addr; }).sort(function (a, b) { return a - b; });
+        PF.status = "done";
+        return Promise.all([loadMeta(PF.ids), loadOkx()]).then(scheduleRender);
+      });
+    }).catch(function (e) { if (PF.addr === addr) { PF.status = "error"; PF.error = String(e.message || e); scheduleRender(); } });
+  }
+  function profileNftsHtml(me) {
+    if (!me) return "";
+    loadProfileNfts(me);
+    var head = '<div class="sec-head"><h2>Your TapeCode-Test1 NFTs</h2>' + (PF.status === "done" ? '<span class="count" data-testid="profile-nft-count">' + PF.ids.length + ' owned</span>' : "") + '</div>';
+    if (PF.status === "loading" || PF.status === "idle") return head + '<p class="muted" data-testid="profile-nft-status">Reading your NFTs from X Layer…</p>';
+    if (PF.status === "error") return head + '<p class="down" data-testid="profile-nft-status">Could not read your NFTs right now (' + esc(PF.error) + '). <button class="btn btn-sm" data-action="profile-retry">Try again</button></p>';
+    if (!PF.ids.length) return head + '<p class="empty" data-testid="profile-nft-status">This wallet does not own any TapeCode-Test1 NFTs on X Layer.</p>';
+    return head + '<div class="nft-grid" data-testid="profile-nft-grid">' + PF.ids.map(function (id) { return card(id, me); }).join("") + '</div>';
+  }
+
   window.TCT = {
     NFT: NFT, CHAIN_ID: CHAIN_ID, MARKETPLACE: MARKETPLACE,
     setRenderer: function (fn) { rerender = fn; },
     collectionView: collectionView, itemView: itemView, featuredStrip: featuredStrip, collectionCard: collectionCard,
-    handleAction: handleAction, handleInput: handleInput, listedMode: listedMode,
-    loadOkx: loadOkx, loadMeta: loadMeta, imgHtml: imgHtml, tokenState: tok, okxUrl: okxUrl, okxTime: okxTime, state: S, sendTx: sendTx, ensureXLayer: ensureXLayer, waitReceipt: waitReceipt, rpcRaw: rpcRaw, esc: esc, short: short, MARKET: MARKETPLACE,
+    handleAction: handleAction, handleInput: handleInput, listedMode: listedMode, profileNftsHtml: profileNftsHtml, resetProfile: function () { PF.addr = null; PF.status = "idle"; PF.ids = []; },
+    loadOkx: loadOkx, loadMeta: loadMeta, readOkb: readOkb, imgHtml: imgHtml, tokenState: tok, okxUrl: okxUrl, okxTime: okxTime, state: S, sendTx: sendTx, ensureXLayer: ensureXLayer, waitReceipt: waitReceipt, rpcRaw: rpcRaw, esc: esc, short: short, MARKET: MARKETPLACE,
     _state: S
   };
 })();

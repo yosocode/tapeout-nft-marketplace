@@ -330,7 +330,7 @@ label{display:block;color:var(--muted);font-size:12.5px;margin:10px 0 4px}
 @media (max-width:900px){.detail{grid-template-columns:minmax(0,1fr)}.detail-art{max-width:560px;width:100%}}
 
 @media (max-width:1100px){.topbar{flex-wrap:wrap}.account-area{flex-wrap:wrap;white-space:normal;min-width:0}}
-@media (max-width:640px){.account-area{gap:6px}.bal{padding:4px 7px;font-size:12px}.account-area .btn{padding:6px 9px;font-size:13px}.account-area [data-action="disconnect"]{display:none}}
+@media (max-width:640px){.account-area{gap:6px}.bal{padding:4px 7px;font-size:12px}.account-area .btn{padding:6px 9px;font-size:13px}.account-area [data-action="disconnect"]{display:inline-flex}}
 
 /* TapeCode-Test1 (real X Layer collection) */
 .pill-real{background:rgba(61,220,132,.12);color:#7ee2a8;border:1px solid rgba(61,220,132,.4)}
@@ -388,3 +388,16 @@ h1 .tier{font-size:14px;vertical-align:middle;margin-left:6px}
 .okxbuy-checks{list-style:none;padding:0;margin:8px 0}.okxbuy-checks li{padding:2px 0}
 button.tc-okx-buy{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-decoration:underline}
 .tc-view-tabs{display:flex;gap:8px;margin:0 0 12px}
+.col-stats{flex-wrap:wrap}
+.stat-src{display:block;color:var(--muted);font-size:10.5px;margin-top:2px;white-space:nowrap}
+.stat-note{margin:6px 0 0}
+.lang-switch{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;margin-right:8px}
+.lang-switch button{background:transparent;border:0;color:var(--muted);font:inherit;font-size:12px;font-weight:600;padding:5px 9px;cursor:pointer}
+.lang-switch button.on{background:var(--gold);color:#111}
+.usdt-eq{color:var(--muted);font-size:.82em;font-weight:500;white-space:nowrap}
+
+/* Bug fix: long contract addresses pushed the home page wider than small phone screens. */
+.mono{overflow-wrap:anywhere}
+/* Bug fix: the item Details table was wider than the phone screen, so contract addresses were cut off. */
+table.kv{width:100%;table-layout:fixed}
+table.kv td{overflow-wrap:anywhere;white-space:normal}

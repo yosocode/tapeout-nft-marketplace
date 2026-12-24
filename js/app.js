@@ -561,6 +561,7 @@
     eth.request({ method: "eth_requestAccounts" }).then(function (accts) {
       if (!accts || !accts.length || !L.isAddress(accts[0])) throw new Error("No account was shared.");
       state.wallet.connected = true; state.wallet.address = accts[0];
+      try { localStorage.removeItem("tnm.disconnected"); } catch (x) {}
       return eth.request({ method: "eth_chainId" });
     }).then(function (cid) {
       state.wallet.chainId = cid;
@@ -615,9 +616,10 @@
   }
 
   function disconnect() {
+    try { localStorage.setItem("tnm.disconnected", "1"); } catch (x) {}
     state.wallet = { connected: false, address: null, chainId: null, balance: null, error: null };
     state.lastMint = null;
-    render(); toast("Wallet disconnected from this site. Your local faucet data stays saved for this address.");
+    render(); toast("Wallet disconnected from this site.");
   }
 
   // ---------- Events ----------
@@ -720,6 +722,7 @@
     if (!eth || !eth.request) return;
     eth.request({ method: "eth_accounts" }).then(function (accts) {
       if (!accts || !accts.length || !L.isAddress(accts[0])) return;
+      try { if (localStorage.getItem("tnm.disconnected") === "1") return; } catch (x) {}
       state.wallet.connected = true; state.wallet.address = accts[0];
       return eth.request({ method: "eth_chainId" }).then(function (cid) { state.wallet.chainId = cid; render(); return readBem(); }).then(render);
     }).catch(function () {});
