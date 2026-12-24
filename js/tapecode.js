@@ -19,7 +19,7 @@
     page: 1, q: "", hideBurned: true, mineOnly: false,
     okb: {}, // connected wallet OKB balance text
     scan: null,
-    mk: {}, busy: null, msg: null, feeBps: null, pending: 0n, okx: null, okxPromise: null
+    mk: {}, busy: null, msg: null, feeBps: null, pending: 0n, okx: null, okxPromise: null, tiers: null, tiersPromise: null, tier: "all"
   };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -215,6 +215,26 @@
     });
   }
 
+  // ---------- tiers (trait 稀有等级) ----------
+  var PFP = "assets/tapecode-1.png"; // real image of TapeCode-Test1 #1
+  function pfpHtml(cls) { return '<img class="' + (cls || "") + '" src="' + PFP + '" alt="TapeCode-Test1 #1" data-testid="tc-pfp" />'; }
+  function loadTiers() {
+    if (S.tiersPromise) return S.tiersPromise;
+    S.tiersPromise = fetch("data/tapecode-tiers.json").then(function (r) { if (!r.ok) throw new Error("tiers " + r.status); return r.json(); })
+      .then(function (j) { S.tiers = j; return j; }).catch(function () { return null; });
+    return S.tiersPromise;
+  }
+  function tierOf(id) {
+    if (!S.tiers) return null;
+    var c = S.tiers.codes.charAt(id - S.tiers.firstTokenId);
+    if (!c || c === "0") return null;
+    return S.tiers.tiers.filter(function (t) { return t.code === c; })[0] || null;
+  }
+  function tierPill(id) {
+    var t = tierOf(id);
+    return t ? '<span class="pill tier tier-' + t.code + '" data-testid="tc-tier">' + esc(t.name) + '</span>' : "";
+  }
+
   // ---------- OKX listings snapshot ----------
   function loadOkx() {
     if (S.okxPromise) return S.okxPromise;
@@ -316,12 +336,15 @@
   function card(id, me) {
     var o = ownerOfCached(id);
     var burned = o === DEAD;
+    var okx = S.okxMap && S.okxMap[id];
+    var okxLine = okx ? '<div class="tc-card-okx" data-testid="tc-card-okx"><span class="pill pill-okx">OKX listing</span> <b>' + esc(okx.price) + ' ' + esc(okx.currency) + '</b>' +
+      (me && okx.owner && okx.owner.toLowerCase() === me.toLowerCase() ? '' : ' <a class="tc-okx-buy" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-card-okx-buy">Buy on OKX ↗</a>') + '</div>' : "";
     return '<article class="nft-card tc-card" data-testid="tc-card" data-id="' + id + '">' +
-      '<a class="thumb" href="#/tapecode/' + id + '">' + imgHtml(id) + '<span class="corner">' + (burned ? '<span class="pill pill-example">Burned</span>' : (me && o === me.toLowerCase() ? '<span class="pill pill-you">Yours</span>' : '')) + '</span></a>' +
+      '<a class="thumb" href="#/tapecode/' + id + '">' + imgHtml(id) + '<span class="corner">' + (burned ? '<span class="pill pill-example">Burned</span>' : (me && o === me.toLowerCase() ? '<span class="pill pill-you">Yours</span>' : '')) + tierPill(id) + '</span></a>' +
       '<div class="body"><a class="nft-col" href="#/collection/tapecode-test1">TapeCode-Test1</a>' +
       '<a class="nft-name" href="#/tapecode/' + id + '">TapeCode-Test1 #' + id + '</a>' +
       '<div class="nft-meta"><div><small>OKB price</small><span class="muted small">Not listed here</span></div>' +
-      '<div style="text-align:right"><small>Owner</small><span class="small mono" data-testid="tc-card-owner">' + esc(ownerLabel(o, me)) + '</span></div></div></div></article>';
+      '<div style="text-align:right"><small>Owner</small><span class="small mono" data-testid="tc-card-owner">' + esc(ownerLabel(o, me)) + '</span></div></div>' + okxLine + '</div></article>';
   }
 
   function filteredIds(me) {
@@ -331,6 +354,7 @@
       var mine = me.toLowerCase();
       for (var i = 1; i <= TOTAL; i++) if (ownerOfCached(i) === mine) ids.push(i);
       if (q && /^\d+$/.test(q)) ids = ids.filter(function (x) { return String(x).indexOf(q) >= 0; });
+      if (S.tier !== "all" && S.tiers) ids = ids.filter(function (x) { var t = tierOf(x); return t && t.code === S.tier; });
       return ids;
     }
     if (q && /^\d+$/.test(q)) {
@@ -339,6 +363,7 @@
       for (var k = 1; k <= TOTAL; k++) ids.push(k);
     }
     if (S.hideBurned) ids = ids.filter(function (x) { return ownerOfCached(x) !== DEAD; });
+    if (S.tier !== "all" && S.tiers) ids = ids.filter(function (x) { var t = tierOf(x); return t && t.code === S.tier; });
     return ids;
   }
 
@@ -353,10 +378,18 @@
     return [1, 1147, 2042, 4600, 7794, 9238, 9300, 2].map(function (id) { return imgHtml(id); }).join("");
   }
 
+  function tierBar() {
+    if (!S.tiers) return "";
+    var btns = ['<button class="chip tier-chip' + (S.tier === "all" ? " active" : "") + '" data-action="tc-tier" data-tier="all">All tiers</button>'].concat(S.tiers.tiers.map(function (t) {
+      return '<button class="chip tier-chip tier-' + t.code + (S.tier === t.code ? " active" : "") + '" data-action="tc-tier" data-tier="' + t.code + '" data-testid="tc-tier-filter">' + esc(t.name) + ' <span class="cnt">' + t.count.toLocaleString("en-US") + '</span></button>';
+    }));
+    return '<div class="tier-bar" data-testid="tc-tier-bar"><span class="small muted">Tier (' + esc(S.tiers.trait) + '):</span>' + btns.join("") + '</div>';
+  }
+
   function collectionView(me) {
     if (!S.bannerRequested) {
       S.bannerRequested = true;
-      loadSnapshot().then(function () { scheduleRender(); return loadMeta([1, 1147, 2042, 4600, 7794, 9238, 9300, 2]); }).then(scheduleRender);
+      loadSnapshot().then(function () { scheduleRender(); return Promise.all([loadMeta([1, 1147, 2042, 4600, 7794, 9238, 9300, 2]), loadTiers(), loadOkx()]); }).then(scheduleRender);
     }
     if (me && S.okb[me.toLowerCase()] == null) { S.okb[me.toLowerCase()] = "…"; readOkb(me).then(scheduleRender); }
     var st = snapshotStats();
@@ -374,7 +407,7 @@
       '<span class="small muted" data-testid="tc-page">Page ' + S.page + ' of ' + pages + '</span>' +
       '<button class="btn" data-action="tc-page" data-dir="1"' + (S.page >= pages ? " disabled" : "") + '>Next →</button></div>' : "";
     return '<div class="col-page tc-page" data-testid="tc-collection"><div class="col-banner"><div class="bg">' + tcBannerImgs() + '</div></div>' +
-      '<div class="col-info"><div class="col-ava">' + imgHtml(1) + '</div>' +
+      '<div class="col-info"><div class="col-ava">' + pfpHtml() + '</div>' +
       '<div class="col-title"><div><h1>TapeCode-Test1</h1><div class="col-sub"><span class="pill pill-real">Real collection · X Layer</span><span>ERC-721 · TCT1</span><span>· <a class="mono" href="https://www.oklink.com/x-layer/token/' + NFT + '" target="_blank" rel="noopener">' + short(NFT) + '</a></span></div></div>' +
       '<div class="col-stats"><div><small>Items</small><b>10,000</b></div><div><small>Owners</small><b data-testid="tc-owners">' + (st ? st.owners.toLocaleString("en-US") : "…") + '</b></div><div><small>Burned</small><b>' + (st ? st.burned.toLocaleString("en-US") : "…") + '</b></div><div><small>OKB trading (this site)</small><b class="small">Live</b></div>' +
       (me ? '<div><small>Your OKB · X Layer</small><b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></div>' : "") + '</div></div>' +
@@ -385,7 +418,7 @@
       '<span class="count" data-testid="tc-count">' + ids.length.toLocaleString("en-US") + ' items</span>' +
       '<div class="status-tabs"><button class="' + (S.hideBurned ? " on" : "") + '" data-action="tc-burned">' + (S.hideBurned ? "Burned hidden" : "Burned shown") + '</button>' +
       '<button class="' + (S.mineOnly ? "on" : "") + '" data-action="tc-mine" data-testid="tc-mine">Owned by me</button></div></div>' +
-      grid + pager +
+      tierBar() + grid + pager +
       '<p class="small muted" style="margin-top:14px">Owners on each card are re-read live from X Layer. "Owned by me" uses an owner snapshot' + (S.snap ? " from block " + S.snap.snapshotBlock.toLocaleString("en-US") : "") + ' to find token numbers, then checks them live.</p></div></div>';
   }
 
@@ -398,7 +431,7 @@
     if (mk0 && mk0.loaded && mk0.forAddr !== (me ? me.toLowerCase() : null)) { mk0.forAddr = me ? me.toLowerCase() : null; loadMarketInfo(id, me).then(scheduleRender); }
     if (!t.itemRequested) {
       t.itemRequested = true;
-      Promise.all([refreshOwners([id]).catch(function () { t.ownerError = true; }), loadMeta([id]), loadOkx()]).then(function () { return loadMarketInfo(id, window.__tcMe || null); }).then(scheduleRender);
+      Promise.all([refreshOwners([id]).catch(function () { t.ownerError = true; }), loadMeta([id]), loadOkx(), loadTiers()]).then(function () { return loadMarketInfo(id, window.__tcMe || null); }).then(scheduleRender);
       loadSnapshot();
     }
     if (me && S.okb[me.toLowerCase()] == null) { S.okb[me.toLowerCase()] = "…"; readOkb(me).then(scheduleRender); }
@@ -415,7 +448,7 @@
       '<div class="detail-art"><div class="art-frame">' + imgHtml(id) + '</div></div>' +
       '<div class="detail-main">' +
       '<a class="nft-col" href="#/collection/tapecode-test1">TapeCode-Test1</a> <span class="pill pill-real">Real · X Layer</span>' +
-      '<h1 data-testid="tc-name">' + esc(name) + '</h1>' +
+      '<h1 data-testid="tc-name">' + esc(name) + ' ' + tierPill(id) + '</h1>' +
       '<p class="muted">Owned by <span class="mono" data-testid="tc-owner">' + esc(t.owner ? ownerLabel(o, me) : (t.ownerError ? "Could not read owner" : "Reading from X Layer…")) + '</span>' + (t.ownerLive ? ' <span class="small muted">(live from X Layer)</span>' : '') + '</p>' +
       '<div class="panel price-panel" data-testid="tc-trade">' +
       (burned ? '<p>This NFT was burned (held by 0x…dEaD) and cannot be traded.</p>' :
@@ -441,7 +474,7 @@
   function featuredStrip() {
     loadSnapshot();
     loadMeta([1147, 2042, 4600, 7794]).then(scheduleRender);
-    return '<a class="tc-feature" href="#/collection/tapecode-test1" data-testid="tc-feature"><div class="tc-feature-imgs">' + [1147, 2042, 4600, 7794].map(function (id) { return imgHtml(id); }).join("") + '</div>' +
+    return '<a class="tc-feature" href="#/collection/tapecode-test1" data-testid="tc-feature"><div class="tc-feature-imgs tc-feature-pfp">' + pfpHtml() + [1147, 2042, 4600].map(function (id) { return imgHtml(id); }).join("") + '</div>' +
       '<div class="tc-feature-text"><span class="pill pill-real">Real collection · X Layer</span><h2>TapeCode-Test1</h2>' +
       '<p>10,000 real NFTs read live from X Layer. OKB buy and sell on this site runs through our own marketplace contract on X Layer, which is <b>live</b>.</p>' +
       '<span class="btn btn-primary">Open TapeCode-Test1</span></div></a>';
@@ -485,6 +518,7 @@
     if (act === "tc-page") { S.page = Math.max(1, S.page + Number(el.dataset.dir)); rerender(); window.scrollTo(0, 300); return true; }
     if (act === "tc-burned") { S.hideBurned = !S.hideBurned; S.page = 1; rerender(); return true; }
     if (act === "tc-mine") { S.mineOnly = !S.mineOnly; S.page = 1; rerender(); return true; }
+    if (act === "tc-tier") { S.tier = el.dataset.tier; S.page = 1; rerender(); return true; }
     return false;
   }
   function handleInput(e) {

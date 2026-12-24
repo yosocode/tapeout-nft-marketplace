@@ -32,7 +32,17 @@
 
   // ---------- OKX listings ----------
   var OKX_PAGE = 48;
+  var TIERMAP = null;
+  function loadTierMap() {
+    if (TIERMAP) return;
+    fetch("data/tapecode-tiers.json").then(function (r) { return r.json(); }).then(function (j) {
+      TIERMAP = {};
+      for (var i = 0; i < j.codes.length; i++) { var c = j.codes.charAt(i); if (c !== "0") TIERMAP[j.firstTokenId + i] = j.tiers.filter(function (t) { return t.code === c; })[0]; }
+      rerender();
+    }).catch(function () {});
+  }
   function okxView(me) {
+    loadTierMap();
     T.loadOkx().then(function () { if (!C.okxLoaded) { C.okxLoaded = true; rerender(); } });
     var okx = S.okx;
     var head = '<div class="sec-head" style="margin-top:4px"><div><h1 style="margin:0">OKX listings · TapeCode-Test1 <span class="pill pill-okx">OKX</span></h1>' +
@@ -47,7 +57,8 @@
     var vis = list.slice((C.page - 1) * OKX_PAGE, C.page * OKX_PAGE);
     var rows = vis.map(function (l) {
       var mine = me && l.owner && l.owner.toLowerCase() === me.toLowerCase();
-      return '<tr data-testid="okx-row" data-id="' + l.tokenId + '"><td><a class="col-cell" href="#/tapecode/' + l.tokenId + '"><span class="nm">TapeCode-Test1 #' + l.tokenId + '</span></a></td>' +
+      var tr = TIERMAP && TIERMAP[l.tokenId];
+      return '<tr data-testid="okx-row" data-id="' + l.tokenId + '"><td><a class="col-cell" href="#/tapecode/' + l.tokenId + '"><span class="nm">TapeCode-Test1 #' + l.tokenId + '</span></a>' + (tr ? ' <span class="pill tier tier-' + tr.code + '" data-testid="okx-tier">' + esc(tr.name) + '</span>' : "") + '</td>' +
         '<td><span class="pill pill-okx">OKX listing</span></td>' +
         '<td><b data-testid="okx-price">' + esc(l.price) + ' ' + esc(l.currency) + '</b>' + (l.usd ? '<div class="small muted">about $' + esc(Number(l.usd).toFixed(2)) + '</div>' : "") + '</td>' +
         '<td class="mono">' + esc(mine ? "You" : short(l.owner)) + '</td>' +

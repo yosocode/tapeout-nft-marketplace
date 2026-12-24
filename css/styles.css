@@ -356,3 +356,18 @@ label{display:block;color:var(--muted);font-size:12.5px;margin:10px 0 4px}
 .search{min-width:120px;flex:1 1 160px}
 .account-area{flex:0 0 auto}
 .nav{flex:0 0 auto}
+
+.tier{font-weight:700}
+.tier-1{background:rgba(160,170,190,.16);color:#cfd6e4;border:1px solid rgba(160,170,190,.45)}
+.tier-2{background:rgba(90,169,255,.16);color:#a9d0ff;border:1px solid rgba(90,169,255,.5)}
+.tier-3{background:rgba(179,156,255,.16);color:#d8ccff;border:1px solid rgba(179,156,255,.5)}
+.tier-4{background:rgba(245,165,36,.18);color:#ffd27a;border:1px solid rgba(245,165,36,.55)}
+.tier-5{background:rgba(255,107,157,.16);color:#ffb3cd;border:1px solid rgba(255,107,157,.5)}
+.tier-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.tier-chip .cnt{opacity:.7;font-weight:500;margin-left:4px}
+.tier-chip.active{outline:2px solid var(--gold);outline-offset:1px}
+h1 .tier{font-size:14px;vertical-align:middle;margin-left:6px}
+.tc-card-okx{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 12px 12px;font-size:13px}
+.tc-okx-buy{margin-left:auto;color:#140d00;background:var(--gold);border-radius:8px;padding:4px 9px;font-weight:700;font-size:12.5px}
+.tc-feature-pfp img:first-child{outline:3px solid var(--gold);outline-offset:-3px}
+.col-ava img{width:100%;height:100%;object-fit:cover}
