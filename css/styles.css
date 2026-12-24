@@ -401,3 +401,7 @@ button.tc-okx-buy{background:none;border:0;color:inherit;font:inherit;cursor:poi
 /* Bug fix: the item Details table was wider than the phone screen, so contract addresses were cut off. */
 table.kv{width:100%;table-layout:fixed}
 table.kv td{overflow-wrap:anywhere;white-space:normal}
+
+/* Bug fix: with a wallet connected, the header account area covered the EN/Chinese switch and pushed Disconnect past the right edge on laptop-width screens. */
+.lang-switch{flex:0 0 auto}
+@media (min-width:1101px) and (max-width:1500px){.topbar{flex-wrap:wrap;gap:10px 14px}.topbar .search{order:5;flex-basis:100%;max-width:none}}
