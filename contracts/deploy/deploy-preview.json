@@ -1,0 +1,22 @@
+{
+  "status": "NOT DEPLOYED",
+  "network": "X Layer mainnet",
+  "chainId": 196,
+  "deployer": "0xfe7295890D7051147778351cAD25a154334852bA",
+  "transaction": {
+    "to": null,
+    "type": "contract creation",
+    "value": "0",
+    "dataFile": "deploy-calldata-feerecipient-deployer-fee0.hex"
+  },
+  "constructor": {
+    "nftCollection": "0x0e91460D6823C711643e650A9a4C0cc21DE41614 (TapeCode-Test1)",
+    "feeRecipient_": "0xfe7295890D7051147778351cAD25a154334852bA (proposed: the deployer wallet; not confirmed by user)",
+    "feeBps_": "0 (proposed: no marketplace fee; not confirmed by user; owner can change later, hard cap 500 = 5%)"
+  },
+  "compiler": "solc 0.8.26, optimizer 200 runs, evmVersion paris",
+  "estimatedGas": 1840192,
+  "gasPriceWei": 20000001,
+  "estimatedCostOKB": 3.68e-05,
+  "deployerBalanceOKB": 0
+}

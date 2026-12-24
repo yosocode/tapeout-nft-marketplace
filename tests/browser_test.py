@@ -90,11 +90,11 @@ async def main():
         await p.click('[data-testid="list-btn"]')
         ok("owner can list a minted NFT", "120" in await p.locator('[data-testid="nft-price"]').inner_text())
         await p.click('[data-testid="unlist-btn"]')
-        ok("owner can unlist", "Not listed" in await p.locator(".detail-info").inner_text())
+        ok("owner can unlist", await p.locator('[data-testid="unlist-btn"]').count() == 0 and "List NFT" in await p.locator('[data-testid="list-btn"]').inner_text())
 
         # buy
         await p.goto(base + "#/explore")
-        await p.select_option("#status", "listed")
+        await p.click('.status-tabs [data-status="listed"]')
         buy_id = await p.evaluate("(() => { const s = JSON.parse(localStorage.getItem('tnm.market.v1')); const n = s.nfts.find(x => x.listed && x.price <= 400 && x.owner.startsWith('bot:')); return [n.id, n.price]; })()")
         await p.goto(base + "#/nft/" + buy_id[0])
         await p.click('[data-testid="buy-btn"]')

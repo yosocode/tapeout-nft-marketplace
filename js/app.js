@@ -6,7 +6,8 @@
   var state = {
     market: loadMarket(),
     wallet: { connected: false, address: null, chainId: null, balance: null, error: null },
-    filter: { collection: "all", status: "all", q: "", sort: "newest" },
+    filter: { collection: "all", status: "all", q: "", sort: "newest", min: "", max: "", traits: {} },
+    filtersOpen: false, view: "grid", colTab: "items", heroIdx: 0, actFilter: "all",
     profileTab: "owned",
     mintPick: "sigils",
     lastMint: null
@@ -58,14 +59,16 @@
   function renderHeader() {
     var a = $("#accountArea");
     if (!state.wallet.connected) {
-      a.innerHTML = '<span class="pill pill-main">Main account</span><button class="btn btn-primary" data-action="connect" data-testid="header-connect"' + (window.ethereum ? "" : "") + '>Connect wallet</button>';
+      a.innerHTML = '<button class="btn btn-primary" data-action="connect" data-testid="header-connect">Connect wallet</button>';
     } else {
       a.innerHTML =
         '<span class="bal bal-test" title="Local test balance, no value"><small>Faucet · test</small><span data-testid="header-faucet">' + fmt(myFaucet()) + ' faucet $BEM</span></span>' +
         '<span class="bal bal-real" title="Real on-chain $BEM on BNB Chain (read-only)"><small>Real $BEM · on-chain</small><span data-testid="header-real">' + esc(state.wallet.balance || "…") + '</span></span>' +
-        '<a class="btn btn-outline mono" href="#/profile" data-testid="header-address">' + esc(L.shortAddress(state.wallet.address)) + '</a>' +
-        '<button class="btn btn-ghost btn-sm" data-action="disconnect">Disconnect</button>';
+        '<a class="btn mono" href="#/profile" data-testid="header-address" title="Profile">' + esc(L.shortAddress(state.wallet.address)) + '</a>' +
+        '<button class="btn btn-ghost btn-sm" data-action="disconnect" title="Disconnect">Disconnect</button>';
     }
+    var gq = $("#globalQ");
+    if (gq && document.activeElement !== gq) gq.value = state.filter.q;
   }
 
   function currentRoute() {
@@ -82,88 +85,232 @@
       (state.wallet.error ? '<p class="error">' + esc(state.wallet.error) + '</p>' : '') + '</div>';
   }
 
+  function colItems(id) { return state.market.nfts.filter(function (n) { return n.collectionId === id; }); }
+  function topOffer(n) { return n.offers.length ? Math.max.apply(null, n.offers.map(function (o) { return o.amount; })) : null; }
+  function lastSale(nftId) {
+    var a = state.market.activity.find(function (x) { return x.nftId === nftId && (x.type === "buy" || x.type === "sale"); });
+    return a ? a.amount : null;
+  }
+  function collectionMarket(id) {
+    var m = state.market, items = colItems(id), ids = {};
+    items.forEach(function (n) { ids[n.id] = 1; });
+    var owners = {}; items.forEach(function (n) { owners[n.owner] = 1; });
+    var vol = 0, sales = 0, top = null;
+    m.activity.forEach(function (a) { if (ids[a.nftId] && (a.type === "buy" || a.type === "sale")) { vol += a.amount || 0; sales++; } });
+    items.forEach(function (n) { n.offers.forEach(function (o) { if (top == null || o.amount > top) top = o.amount; }); });
+    var listed = items.filter(function (n) { return n.listed; }).length;
+    return { items: items.length, listed: listed, listedPct: items.length ? listed / items.length : 0, floor: L.floorPrice(m, id), owners: Object.keys(owners).length, volume: L.round2(vol), sales: sales, topOffer: top };
+  }
+  function bem(v) { return v == null ? '<span class="muted">—</span>' : '<span class="bem">' + fmt(v) + '</span>'; }
+  function check() { return '<span class="check" title="Example collection">✓</span>'; }
+
   function nftCard(n) {
     var col = L.findCollection(n.collectionId);
+    var mine = isMine(n);
+    var quick = "";
+    if (state.wallet.connected && n.listed && !mine) quick = '<div class="quick"><button class="btn btn-primary" data-action="buy" data-id="' + esc(n.id) + '">Buy now</button><a class="btn" href="#/nft/' + esc(n.id) + '">View</a></div>';
+    else if (mine) quick = '<div class="quick"><a class="btn btn-outline" href="#/nft/' + esc(n.id) + '">' + (n.listed ? "Edit listing" : "List for sale") + '</a></div>';
+    else quick = '<div class="quick"><a class="btn" href="#/nft/' + esc(n.id) + '">View item</a></div>';
+    var to = topOffer(n);
     return '<article class="nft-card" data-testid="nft-card" data-id="' + esc(n.id) + '">' +
-      '<a class="thumb" href="#/nft/' + esc(n.id) + '">' + img(n) + '</a>' +
-      '<div class="body"><span class="nft-col">' + esc(col.name) + '</span>' +
+      '<a class="thumb" href="#/nft/' + esc(n.id) + '">' + img(n) +
+      '<span class="corner">' + (mine ? '<span class="pill pill-you">Yours</span>' : '') + (!n.example ? '<span class="pill pill-test">Minted</span>' : '') + '</span>' + quick + '</a>' +
+      '<div class="body"><a class="nft-col" href="#/collection/' + esc(col.id) + '">' + esc(col.name) + '</a>' +
       '<a class="nft-name" href="#/nft/' + esc(n.id) + '">' + esc(n.name) + '</a>' +
-      '<span class="nft-owner">Owner ' + esc(who(n.owner)) + (isMine(n) ? ' <span class="pill pill-you">Yours</span>' : '') + '</span>' +
-      '<div class="nft-meta"><div>' + (n.listed ? '<small>Price</small><span class="price">' + fmt(n.price) + ' <small>faucet $BEM</small></span>' : '<small>Status</small><span class="muted">Not listed</span>') + '</div>' +
-      (n.listed ? '<span class="pill pill-listed">Listed</span>' : '') + '</div></div></article>';
+      '<div class="nft-meta"><div>' + (n.listed ? '<small>Price</small><span class="price">' + bem(n.price) + '</span>' : '<small>Price</small><span class="muted">Not listed</span>') + '</div>' +
+      '<div style="text-align:right">' + (to != null ? '<small>Top offer</small><span class="small">' + fmt(to) + '</span>' : '<small>Owner</small><span class="small mono">' + esc(who(n.owner)) + '</span>') + '</div></div></div></article>';
+  }
+
+  function itemsTable(list) {
+    return '<div class="table-wrap rank-wrap"><table class="table items-table"><thead><tr><th>Item</th><th>Price</th><th>Top offer</th><th>Last sale</th><th>Owner</th><th>Offers</th></tr></thead><tbody>' +
+      list.map(function (n) {
+        return '<tr data-testid="nft-card" data-id="' + esc(n.id) + '"><td><a class="col-cell" href="#/nft/' + esc(n.id) + '">' + img(n, "thumb-sm") + '<span class="nm">' + esc(n.name) + '</span>' + (isMine(n) ? ' <span class="pill pill-you">Yours</span>' : '') + '</a></td>' +
+          '<td>' + (n.listed ? bem(n.price) : '<span class="muted">—</span>') + '</td><td>' + bem(topOffer(n)) + '</td><td>' + bem(lastSale(n.id)) + '</td><td class="mono">' + esc(who(n.owner)) + '</td><td>' + n.offers.length + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+  }
+
+  function rankingTable() {
+    var rows = L.COLLECTIONS.map(function (c) { return { c: c, s: collectionMarket(c.id) }; }).sort(function (a, b) { return b.s.volume - a.s.volume; });
+    return '<div class="rank-wrap table-wrap" data-testid="ranking"><table class="table"><thead><tr><th></th><th>Collection</th><th>Floor price</th><th>Top offer</th><th>Volume</th><th>Sales</th><th>Listed</th><th>Owners</th><th>Items</th></tr></thead><tbody>' +
+      rows.map(function (r, i) {
+        var ava = colItems(r.c.id)[0];
+        return '<tr><td class="rank-n">' + (i + 1) + '</td><td><a class="col-cell" href="#/collection/' + r.c.id + '">' + img(ava, "ava") + esc(r.c.name) + check() + '</a></td>' +
+          '<td>' + bem(r.s.floor) + '</td><td>' + bem(r.s.topOffer) + '</td><td>' + bem(r.s.volume) + '</td><td>' + r.s.sales + '</td>' +
+          '<td>' + Math.round(r.s.listedPct * 100) + '% <span class="muted small">' + r.s.listed + ' / ' + r.s.items + '</span></td><td>' + r.s.owners + '</td><td>' + r.s.items + '</td></tr>';
+      }).join("") + '</tbody></table></div><p class="small muted" style="margin-top:8px">All figures are from this concept site\'s local activity, in faucet $BEM (test).</p>';
+  }
+
+  function featuredCards() {
+    return '<div class="feat-row">' + L.COLLECTIONS.map(function (c) {
+      var s = collectionMarket(c.id), items = colItems(c.id);
+      return '<a class="feat-card" href="#/collection/' + c.id + '" data-testid="collection-card"><div class="bg">' + items.slice(0, 3).map(function (n) { return img(n); }).join("") + '</div><div class="shade"></div>' +
+        '<span class="tag pill pill-example">' + esc(c.theme) + '</span>' +
+        '<div class="info"><b>' + esc(c.name) + check() + '</b><div class="row"><span><small>Floor</small>' + bem(s.floor) + '</span><span><small>Items</small>' + s.items + '</span><span><small>Listed</small>' + Math.round(s.listedPct * 100) + '%</span></div></div></a>';
+    }).join("") + '</div>';
   }
 
   function homeView() {
     var m = state.market;
-    var picks = ["sigils-1", "reels-3", "nodes-2", "wafers-4", "agents-5", "sigils-6"].map(function (id) { return L.findNft(m, id); }).filter(Boolean);
+    var hi = state.heroIdx % L.COLLECTIONS.length;
+    var c = L.COLLECTIONS[hi], s = collectionMarket(c.id);
+    var bg = colItems(c.id).slice(0, 5);
+    while (bg.length < 5 && bg.length) bg = bg.concat(bg);
     var listed = m.nfts.filter(function (n) { return n.listed; }).length;
-    return '<section class="hero"><div>' +
-      '<span class="eyebrow">Unofficial concept · TapeOut ecosystem</span>' +
-      '<h1>Collect TapeOut art, priced in <span class="gold">$BEM</span></h1>' +
-      '<p class="lead">A concept NFT marketplace for TapeOut, TapeCode, DeWEB, Fab X and TapeTape. Connect your wallet as the Main account, claim <b class="test">faucet $BEM (test)</b>, and mint, buy, sell and trade offers on original example NFTs.</p>' +
-      '<div class="hero-actions"><a class="btn btn-primary btn-lg" href="#/explore">Explore NFTs</a><a class="btn btn-outline btn-lg" href="#/faucet">Open faucet</a>' +
-      (state.wallet.connected ? '' : '<button class="btn btn-lg" data-action="connect" data-testid="hero-connect">Connect wallet</button>') + '</div>' +
-      '<p class="fine">Main account only. Faucet $BEM (test) is a local test balance with no value and is kept separately from your real on-chain $BEM. Mint, buy and sell here are not on-chain.</p>' +
-      '</div><div class="hero-art">' + picks.map(function (n) { return img(n); }).join("") + '</div></section>' +
+    var recent = m.activity.filter(function (a) { return a.nftId; }).slice(0, 6);
+    return '<section class="hero-car" data-testid="hero">' +
+      '<div class="hero-bg">' + bg.slice(0, 5).map(function (n) { return img(n); }).join("") + '</div><div class="hero-shade"></div>' +
+      '<div class="hero-body"><span class="hero-kicker">Featured · ' + esc(c.theme) + '</span>' +
+      '<h1>' + esc(c.name) + '</h1>' +
+      '<p>' + esc(c.description) + ' Trade it with <b class="test">faucet $BEM (test)</b> on this unofficial TapeOut marketplace concept.</p>' +
+      '<div class="hero-actions"><a class="btn btn-primary btn-lg" href="#/collection/' + c.id + '">View collection</a><a class="btn btn-lg" href="#/explore">Explore all NFTs</a>' +
+      (state.wallet.connected ? '<a class="btn btn-lg btn-test" href="#/faucet">Claim faucet</a>' : '<button class="btn btn-lg" data-action="connect" data-testid="hero-connect">Connect wallet</button>') + '</div></div>' +
+      '<div class="hero-stats"><div><small>Floor</small><b>' + bem(s.floor) + '</b></div><div><small>Top offer</small><b>' + bem(s.topOffer) + '</b></div><div><small>Items</small><b>' + s.items + '</b></div></div>' +
+      '<div class="hero-dots">' + L.COLLECTIONS.map(function (x, i) { return '<button class="' + (i === hi ? "on" : "") + '" data-action="hero" data-idx="' + i + '" aria-label="Show ' + esc(x.name) + '"></button>'; }).join("") + '</div>' +
+      '</section>' +
       connectPrompt() +
-      '<div class="stats"><div class="stat"><small>Example collections</small><b>' + L.COLLECTIONS.length + '</b><span>original circuit artwork</span></div>' +
-      '<div class="stat"><small>NFTs</small><b data-testid="stat-nfts">' + m.nfts.length + '</b><span>example + locally minted</span></div>' +
-      '<div class="stat"><small>Listed now</small><b>' + listed + '</b><span>priced in faucet $BEM (test)</span></div>' +
-      '<div class="stat"><small>Faucet claim</small><b>' + L.FAUCET_CLAIM + '</b><span>faucet $BEM (test) per hour</span></div></div>' +
-      '<h2>Collections</h2>' + collectionsGrid() +
-      '<h2>Recently listed</h2><div class="nft-grid">' + m.nfts.filter(function (n) { return n.listed; }).slice(0, 8).map(nftCard).join("") + '</div>';
+      TCT.featuredStrip() +
+      '<div class="sec-head"><h2>Featured collections</h2><a href="#/collections">See all →</a></div>' + featuredCards() +
+      '<div class="sec-head"><h2>Top collections</h2><span class="small muted">Ranked by local volume · faucet $BEM (test)</span></div>' + rankingTable() +
+      '<div class="sec-head"><h2>Recently listed</h2><a href="#/explore">Explore →</a></div>' +
+      '<div class="nft-grid">' + m.nfts.filter(function (n) { return n.listed; }).slice(0, 12).map(nftCard).join("") + '</div>' +
+      '<div class="sec-head"><h2>Latest activity</h2><a href="#/activity">All activity →</a></div>' + activityTable(recent) +
+      '<p class="small muted" style="margin-top:18px">Main account only. Faucet $BEM (test) is a local test balance with no value, kept separately from your real on-chain $BEM. Mint, buy and sell here are not on-chain. <span data-testid="stat-nfts" hidden>' + m.nfts.length + '</span><span hidden>' + listed + '</span></p>';
   }
 
-  function collectionsGrid() {
-    return '<div class="col-grid">' + L.COLLECTIONS.map(function (c) {
-      var st = L.collectionStats(state.market, c.id);
-      var items = state.market.nfts.filter(function (n) { return n.collectionId === c.id; }).slice(0, 3);
-      return '<a class="col-card" href="#/collection/' + c.id + '" data-testid="collection-card"><div class="col-strip">' + items.map(function (n) { return img(n); }).join("") + '</div>' +
-        '<div class="col-body"><span class="nft-col">' + esc(c.theme) + '</span><h3>' + esc(c.name) + '</h3><p class="small muted" style="margin:0">' + esc(c.description) + '</p>' +
-        '<div class="col-stats"><span>Items <b>' + st.items + '</b></span><span>Floor <b>' + (st.floor == null ? "—" : fmt(st.floor) + " faucet $BEM") + '</b></span><span>Owners <b>' + st.owners + '</b></span></div></div></a>';
-    }).join("") + '</div>';
+  // ---------- Explore / filters ----------
+  function traitCounts(pool) {
+    var map = {};
+    pool.forEach(function (n) { n.traits.forEach(function (t) { var k = t.trait + "=" + t.value; map[k] = map[k] || { trait: t.trait, value: t.value, count: 0, cols: {} }; map[k].count++; map[k].cols[n.collectionId] = 1; }); });
+    return map;
+  }
+  function applyFilters(list, f, skipTrait) {
+    return list.filter(function (n) {
+      if (f.collection !== "all" && n.collectionId !== f.collection) return false;
+      if (f.status === "listed" && !n.listed) return false;
+      if (f.status === "unlisted" && n.listed) return false;
+      if (f.status === "mine" && !isMine(n)) return false;
+      if (f.min !== "" && (!n.listed || n.price < Number(f.min))) return false;
+      if (f.max !== "" && (!n.listed || n.price > Number(f.max))) return false;
+      if (f.q && (n.name + " " + L.findCollection(n.collectionId).name + " " + n.traits.map(function (t) { return t.value; }).join(" ")).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
+      if (!skipTrait) {
+        for (var k in f.traits) if (f.traits[k] && !n.traits.some(function (t) { return t.trait + "=" + t.value === k; })) return false;
+      }
+      return true;
+    });
+  }
+  function sortList(list, sort) {
+    return list.slice().sort(function (a, b) {
+      if (sort === "price-asc") return (a.listed ? a.price : Infinity) - (b.listed ? b.price : Infinity);
+      if (sort === "price-desc") return (b.listed ? b.price : -1) - (a.listed ? a.price : -1);
+      if (sort === "name") return a.name.localeCompare(b.name);
+      return state.market.nfts.indexOf(b) - state.market.nfts.indexOf(a);
+    });
+  }
+
+  function filterSidebar(pool, f, showCollections) {
+    var tc = traitCounts(applyFilters(pool, f, true));
+    var groups = {};
+    Object.keys(tc).forEach(function (k) { (groups[tc[k].trait] = groups[tc[k].trait] || []).push(tc[k]); });
+    var html = '<aside class="filters' + (state.filtersOpen ? " open" : "") + '" data-testid="filters"><div class="filter-head"><span>Filters</span><button class="btn btn-ghost btn-sm" data-action="clear-filters">Clear</button></div>';
+    html += '<details class="fgroup" open><summary>Status</summary><div class="fin">' +
+      [["all", "All"], ["listed", "Listed"], ["unlisted", "Not listed"]].concat(me() ? [["mine", "Owned by me"]] : []).map(function (s) {
+        return '<button class="fopt' + (f.status === s[0] ? " on" : "") + '" data-action="fstatus" data-status="' + s[0] + '"><span class="box"></span>' + s[1] + '</button>';
+      }).join("") + '</div></details>';
+    html += '<details class="fgroup" open><summary>Price (faucet $BEM, test)</summary><div class="fin"><div class="range"><input type="number" id="pmin" placeholder="Min" min="0" value="' + esc(f.min) + '" aria-label="Minimum price" /><span class="muted">to</span><input type="number" id="pmax" placeholder="Max" min="0" value="' + esc(f.max) + '" aria-label="Maximum price" /></div><button class="btn btn-sm" data-action="apply-price" style="margin-top:8px">Apply</button></div></details>';
+    if (showCollections) {
+      html += '<details class="fgroup" open><summary>Collections</summary><div class="fin"><button class="fopt' + (f.collection === "all" ? " on" : "") + '" data-action="fcol" data-col="all"><span class="box"></span>All collections</button>' +
+        L.COLLECTIONS.map(function (c) {
+          var ava = colItems(c.id)[0];
+          return '<button class="fopt' + (f.collection === c.id ? " on" : "") + '" data-action="fcol" data-col="' + c.id + '"><span class="box"></span>' + (ava ? img(ava) : "") + esc(c.name) + '<span class="cnt">' + colItems(c.id).length + '</span></button>';
+        }).join("") + '</div></details>';
+    }
+    html += '<details class="fgroup"' + (showCollections && f.collection === "all" ? "" : " open") + '><summary>Traits</summary><div class="fin">';
+    Object.keys(groups).sort().forEach(function (g) {
+      html += '<div class="small muted" style="padding:6px 8px 2px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:11px">' + esc(g) + '</div>' +
+        groups[g].sort(function (a, b) { return b.count - a.count; }).map(function (t) {
+          var k = t.trait + "=" + t.value;
+          return '<button class="fopt' + (f.traits[k] ? " on" : "") + '" data-action="ftrait" data-trait="' + esc(k) + '"><span class="box"></span>' + esc(t.value) + '<span class="cnt">' + t.count + '</span></button>';
+        }).join("");
+    });
+    html += '</div></details></aside>';
+    return html;
+  }
+
+  function activeFilterChips(f) {
+    var chips = [];
+    Object.keys(f.traits).forEach(function (k) { if (f.traits[k]) chips.push('<button class="fchip" data-action="ftrait" data-trait="' + esc(k) + '">' + esc(k.replace("=", ": ")) + ' ✕</button>'); });
+    if (f.min !== "" || f.max !== "") chips.push('<button class="fchip" data-action="clear-price">Price ' + esc(f.min || "0") + " – " + esc(f.max || "∞") + ' ✕</button>');
+    return chips.length ? '<div class="active-filters">' + chips.join("") + '</div>' : "";
+  }
+
+  function exploreBar(list, f, placeholder) {
+    return '<div class="explore-bar">' +
+      '<button class="btn filter-toggle" data-action="toggle-filters">Filters</button>' +
+      '<input type="search" id="q" placeholder="' + esc(placeholder) + '" value="' + esc(f.q) + '" aria-label="Search by item or trait" />' +
+      '<span class="count" data-testid="explore-count">' + list.length + ' items</span>' +
+      '<div class="status-tabs"><button class="' + (f.status === "all" ? "on" : "") + '" data-action="fstatus" data-status="all">All</button><button class="' + (f.status === "listed" ? "on" : "") + '" data-action="fstatus" data-status="listed">Listed</button><button class="' + (f.status === "unlisted" ? "on" : "") + '" data-action="fstatus" data-status="unlisted">Not listed</button></div>' +
+      '<select id="status" aria-label="Status" hidden><option value="all"' + (f.status === "all" ? " selected" : "") + '>All items</option><option value="listed"' + (f.status === "listed" ? " selected" : "") + '>Listed only</option><option value="unlisted"' + (f.status === "unlisted" ? " selected" : "") + '>Not listed</option>' + (me() ? '<option value="mine"' + (f.status === "mine" ? " selected" : "") + '>Owned by me</option>' : '') + '</select>' +
+      '<select id="sort" aria-label="Sort"><option value="newest"' + (f.sort === "newest" ? " selected" : "") + '>Recently added</option><option value="price-asc"' + (f.sort === "price-asc" ? " selected" : "") + '>Price low to high</option><option value="price-desc"' + (f.sort === "price-desc" ? " selected" : "") + '>Price high to low</option><option value="name"' + (f.sort === "name" ? " selected" : "") + '>Name</option></select>' +
+      '<div class="view-toggle"><button class="' + (state.view === "grid" ? "on" : "") + '" data-action="view" data-view="grid" aria-label="Grid view" title="Grid view">▦</button><button class="' + (state.view === "list" ? "on" : "") + '" data-action="view" data-view="list" aria-label="List view" title="List view">☰</button></div>' +
+      '</div>';
   }
 
   function exploreView() {
     var f = state.filter;
-    var list = state.market.nfts.filter(function (n) {
-      if (f.collection !== "all" && n.collectionId !== f.collection) return false;
-      if (f.status === "listed" && !n.listed) return false;
-      if (f.status === "mine" && !isMine(n)) return false;
-      if (f.q && (n.name + " " + L.findCollection(n.collectionId).name).toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
-      return true;
-    });
-    list = list.slice().sort(function (a, b) {
-      if (f.sort === "price-asc") return (a.listed ? a.price : Infinity) - (b.listed ? b.price : Infinity);
-      if (f.sort === "price-desc") return (b.listed ? b.price : -1) - (a.listed ? a.price : -1);
-      if (f.sort === "name") return a.name.localeCompare(b.name);
-      return state.market.nfts.indexOf(b) - state.market.nfts.indexOf(a);
-    });
-    return '<h1>Explore</h1><p class="muted">Example NFTs and NFTs minted locally with faucet $BEM (test). Prices are in faucet $BEM (test), not real $BEM.</p>' +
+    var pool = state.market.nfts;
+    var list = sortList(applyFilters(pool, f), f.sort);
+    return '<div class="sec-head" style="margin-top:4px"><div><h1 style="margin:0">Explore</h1><p class="muted small" style="margin:4px 0 0">Example NFTs and NFTs minted locally. Prices are in faucet $BEM (test), not real $BEM.</p></div></div>' +
       connectPrompt() +
-      '<div class="toolbar"><div class="chips"><button class="chip' + (f.collection === "all" ? " active" : "") + '" data-action="fcol" data-col="all">All</button>' +
-      L.COLLECTIONS.map(function (c) { return '<button class="chip' + (f.collection === c.id ? " active" : "") + '" data-action="fcol" data-col="' + c.id + '">' + esc(c.name) + '</button>'; }).join("") +
-      '</div><div class="tools"><input type="search" id="q" placeholder="Search NFTs" value="' + esc(f.q) + '" aria-label="Search NFTs" />' +
-      '<select id="status" aria-label="Status"><option value="all"' + (f.status === "all" ? " selected" : "") + '>All items</option><option value="listed"' + (f.status === "listed" ? " selected" : "") + '>Listed only</option>' + (me() ? '<option value="mine"' + (f.status === "mine" ? " selected" : "") + '>Owned by me</option>' : '') + '</select>' +
-      '<select id="sort" aria-label="Sort"><option value="newest"' + (f.sort === "newest" ? " selected" : "") + '>Newest</option><option value="price-asc"' + (f.sort === "price-asc" ? " selected" : "") + '>Price: low to high</option><option value="price-desc"' + (f.sort === "price-desc" ? " selected" : "") + '>Price: high to low</option><option value="name"' + (f.sort === "name" ? " selected" : "") + '>Name</option></select></div></div>' +
-      '<p class="small muted" data-testid="explore-count">' + list.length + ' items</p>' +
-      (list.length ? '<div class="nft-grid">' + list.map(nftCard).join("") + '</div>' : '<p class="empty">No NFTs match these filters.</p>');
+      '<div class="explore-layout">' + filterSidebar(pool, f, true) +
+      '<div>' + exploreBar(list, f, "Search by item or trait") + activeFilterChips(f) +
+      (list.length ? (state.view === "list" ? itemsTable(list) : '<div class="nft-grid">' + list.map(nftCard).join("") + '</div>') : '<p class="empty">No NFTs match these filters.</p>') +
+      '</div></div>';
   }
 
   function collectionsView() {
-    return '<h1>Collections</h1><p class="muted">Five original example collections inspired by the TapeOut ecosystem. These are concept artworks, not official TapeOut NFTs.</p>' + collectionsGrid();
+    return '<div class="sec-head" style="margin-top:4px"><div><h1 style="margin:0">Collections</h1><p class="muted small" style="margin:4px 0 0">Five original example collections inspired by the TapeOut ecosystem. Concept artwork, not official TapeOut NFTs.</p></div></div>' +
+      rankingTable() +
+      '<div class="sec-head"><h2>Browse collections</h2></div>' +
+      '<div class="col-grid">' + TCT.collectionCard() + L.COLLECTIONS.map(function (c) {
+        var s = collectionMarket(c.id), items = colItems(c.id);
+        return '<a class="col-card" href="#/collection/' + c.id + '"><div class="banner">' + items.slice(1, 4).map(function (n) { return img(n); }).join("") + '</div>' +
+          '<div class="cc-body">' + img(items[0], "cc-ava") + '<h3>' + esc(c.name) + check() + '</h3><span class="small muted">' + esc(c.theme) + '</span>' +
+          '<div class="col-stats-row"><div><small>Floor</small><b>' + bem(s.floor) + '</b></div><div><small>Volume</small><b>' + bem(s.volume) + '</b></div><div><small>Items</small><b>' + s.items + '</b></div></div></div></a>';
+      }).join("") + '</div>';
   }
 
   function collectionView(id) {
     var c = L.findCollection(id);
     if (!c) return '<p class="empty">Collection not found. <a href="#/collections">Back to collections</a></p>';
-    var st = L.collectionStats(state.market, id);
-    var items = state.market.nfts.filter(function (n) { return n.collectionId === id; });
-    return '<a class="back" href="#/collections">← Collections</a>' +
-      '<div class="col-head"><div class="bg">' + items.slice(0, 6).map(function (n) { return img(n); }).join("") + '</div>' +
-      '<div class="fg"><span class="eyebrow">' + esc(c.theme) + ' · example collection</span><h1>' + esc(c.name) + '</h1><p class="muted" style="max-width:640px">' + esc(c.description) + '</p>' +
-      '<div class="col-stats"><span>Items <b>' + st.items + '</b></span><span>Listed <b>' + st.listed + '</b></span><span>Floor <b>' + (st.floor == null ? "—" : fmt(st.floor) + " faucet $BEM (test)") + '</b></span><span>Owners <b>' + st.owners + '</b></span></div></div></div>' +
-      '<div class="nft-grid">' + items.map(nftCard).join("") + '</div>';
+    var s = collectionMarket(id);
+    var items = colItems(id);
+    var banner = items.slice(0, 8); while (banner.length < 8 && banner.length) banner = banner.concat(banner);
+    var tab = state.colTab;
+    var f = state.filter;
+    var body;
+    if (tab === "activity") {
+      var ids = {}; items.forEach(function (n) { ids[n.id] = 1; });
+      body = activityTable(state.market.activity.filter(function (a) { return ids[a.nftId]; }));
+    } else if (tab === "holders") {
+      var owners = {};
+      items.forEach(function (n) { owners[n.owner] = owners[n.owner] || { count: 0, listed: 0 }; owners[n.owner].count++; if (n.listed) owners[n.owner].listed++; });
+      var rows = Object.keys(owners).map(function (o) { return { o: o, v: owners[o] }; }).sort(function (a, b) { return b.v.count - a.v.count; });
+      body = '<div class="rank-wrap table-wrap"><table class="table"><thead><tr><th></th><th>Holder</th><th>Owned</th><th>% of supply</th><th>Listed</th></tr></thead><tbody>' +
+        rows.map(function (r, i) { return '<tr' + (me() && r.o === L.userOwner(me()) ? ' class="row-you"' : '') + '><td class="rank-n">' + (i + 1) + '</td><td class="mono">' + esc(who(r.o)) + '</td><td>' + r.v.count + '</td><td>' + (r.v.count / items.length * 100).toFixed(1) + '%</td><td>' + r.v.listed + '</td></tr>'; }).join("") +
+        '</tbody></table></div><p class="small muted">Holders are fictional example collectors, shown with masked names.</p>';
+    } else {
+      var list = sortList(applyFilters(items, Object.assign({}, f, { collection: "all" })), f.sort);
+      body = '<div class="explore-layout">' + filterSidebar(items, f, false) + '<div>' + exploreBar(list, f, "Search by item or trait") + activeFilterChips(f) +
+        (list.length ? (state.view === "list" ? itemsTable(list) : '<div class="nft-grid">' + list.map(nftCard).join("") + '</div>') : '<p class="empty">No NFTs match these filters.</p>') + '</div></div>';
+    }
+    function tb(k, label) { return '<button class="' + (tab === k ? "on" : "") + '" data-action="ctab" data-tab="' + k + '">' + label + '</button>'; }
+    return '<div class="col-page" data-testid="collection-page"><div class="col-banner"><div class="bg">' + banner.slice(0, 8).map(function (n) { return img(n); }).join("") + '</div></div>' +
+      '<div class="col-info"><div class="col-ava">' + img(items[0]) + '</div>' +
+      '<div class="col-title"><div><h1>' + esc(c.name) + check() + '</h1><div class="col-sub"><span class="pill pill-example">Example collection</span><span>' + esc(c.theme) + '</span><span>· BNB Chain (concept)</span></div></div>' +
+      '<div class="col-stats"><div><small>Floor price</small><b>' + bem(s.floor) + '</b></div><div><small>Top offer</small><b>' + bem(s.topOffer) + '</b></div><div><small>Volume</small><b>' + bem(s.volume) + '</b></div><div><small>Listed</small><b>' + Math.round(s.listedPct * 100) + '%</b></div><div><small>Owners</small><b>' + s.owners + '</b></div><div><small>Items</small><b>' + s.items + '</b></div></div></div>' +
+      '<p class="col-desc">' + esc(c.description) + '</p>' +
+      '<div class="tabs-line">' + tb("items", "Items") + tb("activity", "Activity") + tb("holders", "Holders") + '</div></div>' +
+      '<div class="col-content">' + body + '</div></div>';
   }
 
   function offersTable(n) {
@@ -174,71 +321,82 @@
       var actions = "";
       if (mine && state.wallet.connected) actions = '<button class="btn btn-primary btn-sm" data-action="accept-offer" data-id="' + esc(n.id) + '" data-offer="' + esc(o.id) + '" data-testid="accept-offer">Accept</button> <button class="btn btn-ghost btn-sm" data-action="decline-offer" data-id="' + esc(n.id) + '" data-offer="' + esc(o.id) + '">Decline</button>';
       else if (fromMe) actions = '<button class="btn btn-ghost btn-sm" data-action="cancel-offer" data-id="' + esc(n.id) + '" data-offer="' + esc(o.id) + '" data-testid="cancel-offer">Cancel</button>';
-      return '<tr data-testid="offer-row"><td class="mono">' + esc(who(o.from)) + '</td><td>' + fmt(o.amount) + ' ' + TEST + '</td><td class="muted small">' + (o.at ? ago(o.at) : "earlier") + '</td><td>' + actions + '</td></tr>';
+      return '<tr data-testid="offer-row"><td class="mono">' + esc(who(o.from)) + (fromMe ? ' <span class="pill pill-you">You</span>' : '') + '</td><td>' + bem(o.amount) + '</td><td class="muted small">' + (o.at ? ago(o.at) : "earlier") + '</td><td style="text-align:right">' + actions + '</td></tr>';
     }).join("");
     return '<div class="table-wrap"><table class="table"><thead><tr><th>From</th><th>Offer</th><th>When</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
   function nftActions(n) {
-    if (!state.wallet.connected) return connectPrompt("Connect your wallet to buy, list, sell or make offers with faucet $BEM (test).");
+    var head = '<div class="bp-head"><small>' + (isMine(n) ? (n.listed ? "Listed for" : "You own this item") : (n.listed ? "Buy for" : "Not listed for sale")) + '</small>' +
+      (n.listed ? '<div class="bp-price" data-testid="nft-price">' + bem(n.price) + ' <small>' + TEST + '</small></div>' : (isMine(n) ? '' : '<div class="bp-price" style="font-size:20px"><span class="muted">Make an offer instead</span></div>')) + '</div>';
+    if (!state.wallet.connected) return '<div class="buy-panel" data-testid="nft-actions">' + head + '<div class="bp-body">' + connectPrompt("Connect your wallet to buy, list, sell or make offers with faucet $BEM (test).") + '</div></div>';
     var bal = myFaucet();
-    var html = '<div class="action-box" data-testid="nft-actions"><h3>Trade with <span class="test">' + TEST + '</span></h3>' +
-      '<p class="small muted">Your faucet balance: <b data-testid="actions-faucet">' + fmt(bal) + '</b> ' + TEST + '. These actions are local to this browser and never touch real $BEM.</p>';
+    var html = '<div class="buy-panel" data-testid="nft-actions">' + head + '<div class="bp-body">';
     if (isMine(n)) {
-      html += '<label for="listPrice">' + (n.listed ? "Change price" : "List for sale") + ' (faucet $BEM, test)</label>' +
+      html += '<label for="listPrice" style="margin-top:0">' + (n.listed ? "Change price" : "List for sale") + ' (faucet $BEM, test)</label>' +
         '<div class="action-row"><input type="number" id="listPrice" min="0.01" step="0.01" placeholder="e.g. 120" value="' + (n.listed ? n.price : "") + '" />' +
         '<button class="btn btn-primary" data-action="list" data-id="' + esc(n.id) + '" data-testid="list-btn">' + (n.listed ? "Update price" : "List NFT") + '</button>' +
-        (n.listed ? '<button class="btn btn-ghost" data-action="unlist" data-id="' + esc(n.id) + '" data-testid="unlist-btn">Unlist</button>' : '') + '</div>' +
+        (n.listed ? '<button class="btn" data-action="unlist" data-id="' + esc(n.id) + '" data-testid="unlist-btn">Unlist</button>' : '') + '</div>' +
         '<p class="small muted">To sell, list it and wait for a simulated collector to buy it, or accept an offer below.</p>';
     } else {
-      if (n.listed) html += '<div class="action-row"><button class="btn btn-primary btn-lg" data-action="buy" data-id="' + esc(n.id) + '" data-testid="buy-btn">Buy for ' + fmt(n.price) + ' faucet $BEM (test)</button></div>';
       var hasMine = n.offers.some(function (o) { return o.from === L.userOwner(me()); });
+      if (n.listed) html += '<div class="bp-actions single"><button class="btn btn-primary btn-lg btn-block" data-action="buy" data-id="' + esc(n.id) + '" data-testid="buy-btn">Buy now · ' + fmt(n.price) + ' faucet $BEM (test)</button></div>';
       if (!hasMine) html += '<label for="offerAmt">Make an offer (faucet $BEM, test) · held in escrow until accepted, declined or cancelled</label>' +
-        '<div class="action-row"><input type="number" id="offerAmt" min="0.01" step="0.01" placeholder="e.g. 60" /><button class="btn btn-test" data-action="offer" data-id="' + esc(n.id) + '" data-testid="offer-btn">Make offer</button></div>';
+        '<div class="action-row"><input type="number" id="offerAmt" min="0.01" step="0.01" placeholder="e.g. 60" /><button class="btn btn-lg" data-action="offer" data-id="' + esc(n.id) + '" data-testid="offer-btn">Make offer</button></div>';
       else html += '<p class="small">You have an open offer on this NFT.</p>';
-      if (bal < L.MINT_FEE) html += '<p class="small"><a href="#/faucet">Claim faucet $BEM (test)</a> if your test balance is low.</p>';
+      if (bal < L.MINT_FEE) html += '<p class="small"><a href="#/faucet" class="gold">Claim faucet $BEM (test)</a> if your test balance is low.</p>';
     }
-    html += '<p class="error" id="actionError" hidden></p></div>';
+    html += '<p class="small muted" style="margin-bottom:0">Your faucet balance: <b data-testid="actions-faucet">' + fmt(bal) + '</b> ' + TEST + '. Local to this browser; never touches real $BEM.</p>' +
+      '<p class="error" id="actionError" hidden></p></div></div>';
     return html;
+  }
+
+  function traitShare(n, t) {
+    var items = colItems(n.collectionId);
+    var c = items.filter(function (x) { return x.traits.some(function (y) { return y.trait === t.trait && y.value === t.value; }); }).length;
+    return c + " of " + items.length + " have this";
   }
 
   function nftView(id) {
     var n = L.findNft(state.market, id);
     if (!n) return '<p class="empty">NFT not found. <a href="#/explore">Back to explore</a></p>';
     var c = L.findCollection(n.collectionId);
-    var hist = state.market.activity.filter(function (a) { return a.nftId === n.id; }).slice(0, 10);
-    return '<a class="back" href="#/collection/' + c.id + '">← ' + esc(c.name) + '</a>' +
-      '<div class="detail"><div class="detail-art">' + img(n) + '</div><div class="detail-info">' +
-      '<a class="nft-col" href="#/collection/' + c.id + '">' + esc(c.name) + '</a> ' + (n.example ? '<span class="pill pill-example">Example NFT</span>' : '<span class="pill pill-test">Minted locally</span>') + (isMine(n) ? ' <span class="pill pill-you">Owned by you</span>' : '') +
+    var hist = state.market.activity.filter(function (a) { return a.nftId === n.id; }).slice(0, 12);
+    var more = colItems(c.id).filter(function (x) { return x.id !== n.id; }).slice(0, 6);
+    return '<div class="item-top"><a href="#/collections">Collections</a><span>›</span><a href="#/collection/' + c.id + '">' + esc(c.name) + '</a><span>›</span><span>' + esc(n.name) + '</span></div>' +
+      '<div class="detail"><div class="detail-art">' + img(n) + '<div class="art-bar"><span>' + esc(c.name) + '</span><span>Original concept artwork</span></div></div><div class="detail-info">' +
+      '<a class="item-col" href="#/collection/' + c.id + '">' + esc(c.name) + check() + '</a> ' + (n.example ? '<span class="pill pill-example">Example NFT</span>' : '<span class="pill pill-test">Minted locally</span>') + (isMine(n) ? ' <span class="pill pill-you">Owned by you</span>' : '') +
       '<h1 data-testid="nft-title">' + esc(n.name) + '</h1>' +
-      '<p class="muted">Owner <span class="mono" data-testid="nft-owner">' + esc(who(n.owner)) + '</span></p>' +
-      (n.listed ? '<div><small class="muted">Current price</small><div class="big-price" data-testid="nft-price">' + fmt(n.price) + ' <small>' + TEST + '</small></div></div>' : '<p class="muted">Not listed for sale.</p>') +
+      '<div class="owner-line"><span>Owned by <b class="mono" data-testid="nft-owner">' + esc(who(n.owner)) + '</b></span><span>' + n.offers.length + ' offer' + (n.offers.length === 1 ? "" : "s") + '</span></div>' +
+      '<div class="mini-stats"><div><small>Best offer</small><b>' + bem(topOffer(n)) + '</b></div><div><small>Last sale</small><b>' + bem(lastSale(n.id)) + '</b></div><div><small>Collection floor</small><b>' + bem(L.floorPrice(state.market, c.id)) + '</b></div></div>' +
       nftActions(n) +
-      '<h2>Traits</h2><div class="traits">' + n.traits.map(function (t) { return '<div class="trait"><small>' + esc(t.trait) + '</small><b>' + esc(t.value) + '</b></div>'; }).join("") + '</div>' +
-      '<h2>Offers</h2>' + offersTable(n) +
-      '<h2>Item activity</h2>' + (hist.length ? feedList(hist) : '<p class="empty">No activity yet.</p>') +
-      '</div></div>';
+      '<details class="acc" open><summary>Traits</summary><div class="acc-body"><div class="traits">' + n.traits.map(function (t) { return '<div class="trait"><small>' + esc(t.trait) + '</small><b>' + esc(t.value) + '</b><span>' + esc(traitShare(n, t)) + '</span></div>'; }).join("") + '</div></div></details>' +
+      '<details class="acc" open><summary>Offers</summary><div class="acc-body">' + offersTable(n) + '</div></details>' +
+      '<details class="acc" open><summary>Item activity</summary><div class="acc-body">' + (hist.length ? activityTable(hist) : '<p class="empty">No activity yet.</p>') + '</div></details>' +
+      '<details class="acc"><summary>Details</summary><div class="acc-body"><dl class="kv"><div><dt>Collection</dt><dd>' + esc(c.name) + '</dd></div><div><dt>Token</dt><dd>#' + esc(String(n.number).padStart(3, "0")) + '</dd></div><div><dt>Network</dt><dd>BNB Chain (concept, not on-chain)</dd></div><div><dt>Currency</dt><dd class="test">' + TEST + '</dd></div></dl></div></details>' +
+      '</div></div>' +
+      '<div class="more-grid"><div class="sec-head" style="margin-top:0"><h2>More from ' + esc(c.name) + '</h2><a href="#/collection/' + c.id + '">View collection →</a></div><div class="nft-grid">' + more.map(nftCard).join("") + '</div></div>';
   }
 
   function mintView() {
     var c = L.findCollection(state.mintPick) || L.COLLECTIONS[0];
     var res = state.lastMint && L.findNft(state.market, state.lastMint);
-    var html = '<h1>Mint</h1><p class="muted">Mint an original NFT into an example collection for <b class="test">' + L.MINT_FEE + ' ' + TEST + '</b>. Minting happens locally in this browser; nothing is written on-chain.</p>' +
+    var html = '<div class="sec-head" style="margin-top:4px"><div><h1 style="margin:0">Mint</h1><p class="muted small" style="margin:4px 0 0">Mint an original NFT into an example collection for <b class="test">' + L.MINT_FEE + ' ' + TEST + '</b>. Minting happens locally in this browser; nothing is written on-chain.</p></div></div>' +
       connectPrompt("Connect your wallet to mint with faucet $BEM (test).");
     if (res) html += '<div class="panel mint-result" data-testid="mint-result">' + img(res) + '<div><span class="pill pill-test">Minted locally</span><h2 style="margin-top:6px">' + esc(res.name) + '</h2><p class="muted">Owner <span class="mono">' + esc(who(res.owner)) + '</span></p>' +
       '<div class="traits">' + res.traits.map(function (t) { return '<div class="trait"><small>' + esc(t.trait) + '</small><b>' + esc(t.value) + '</b></div>'; }).join("") + '</div>' +
-      '<a class="btn btn-primary" href="#/nft/' + esc(res.id) + '">View &amp; list NFT</a> <a class="btn btn-outline" href="#/profile">My profile</a></div></div>';
-    html += '<div class="mint-grid">' + L.COLLECTIONS.map(function (col) {
+      '<div class="action-row"><a class="btn btn-primary" href="#/nft/' + esc(res.id) + '">View &amp; list NFT</a> <a class="btn btn-outline" href="#/profile">My profile</a></div></div></div>';
+    html += '<div class="mint-layout"><div class="mint-grid">' + L.COLLECTIONS.map(function (col) {
       var sample = state.market.nfts.find(function (n) { return n.collectionId === col.id; });
       var count = state.market.nfts.filter(function (n) { return n.collectionId === col.id; }).length;
       return '<div class="mint-card' + (col.id === c.id ? " sel" : "") + '" data-testid="mint-card">' + img(sample) + '<div class="body"><span class="nft-col">' + esc(col.theme) + '</span><b>' + esc(col.name) + '</b>' +
         '<span class="small muted">' + count + ' / ' + L.MAX_SUPPLY_PER_COLLECTION + ' concept supply</span>' +
         '<button class="btn ' + (col.id === c.id ? "btn-outline" : "") + '" data-action="mint-pick" data-col="' + col.id + '">' + (col.id === c.id ? "Selected" : "Select") + '</button></div></div>';
     }).join("") + '</div>' +
-      '<div class="panel" style="margin-top:20px"><h3 style="margin-top:0">Mint into ' + esc(c.name) + '</h3>' +
+      '<div class="panel mint-side"><h3 style="margin-top:0">Mint into ' + esc(c.name) + '</h3>' +
       '<dl class="kv"><div><dt>Mint price</dt><dd class="test">' + L.MINT_FEE + ' ' + TEST + '</dd></div><div><dt>Your faucet balance</dt><dd data-testid="mint-balance">' + (me() ? fmt(myFaucet()) + " " + TEST : "Connect wallet") + '</dd></div><div><dt>Network fee</dt><dd>None · local concept mint</dd></div></dl>' +
-      '<button class="btn btn-test btn-lg" data-action="mint" data-col="' + c.id + '" data-testid="mint-btn"' + (state.wallet.connected ? "" : " disabled") + '>Mint for ' + L.MINT_FEE + ' faucet $BEM (test)</button>' +
-      '<p class="error" id="mintError" hidden></p></div>';
+      '<button class="btn btn-primary btn-lg btn-block" data-action="mint" data-col="' + c.id + '" data-testid="mint-btn"' + (state.wallet.connected ? "" : " disabled") + '>Mint for ' + L.MINT_FEE + ' faucet $BEM (test)</button>' +
+      '<p class="error" id="mintError" hidden></p></div></div>';
     return html;
   }
 
@@ -312,7 +470,7 @@
       body = acts.length ? feedList(acts) : '<p class="empty">No activity from this wallet yet.</p>';
     }
     function tb(key, label, count) { return '<button class="chip' + (tab === key ? " active" : "") + '" data-action="ptab" data-tab="' + key + '">' + label + (count != null ? " (" + count + ")" : "") + '</button>'; }
-    return '<div class="profile-head" data-testid="profile"><div class="profile-avatar">' + esc(addr.slice(2, 4).toUpperCase()) + '</div><div><span class="pill pill-main">Main account</span><h1 class="mono">' + esc(L.shortAddress(addr)) + '</h1><span class="muted small">Profile for this wallet on this concept site</span></div></div>' +
+    return '<div class="profile-banner"><div class="bg">' + state.market.nfts.slice(0, 10).map(function (n) { return img(n); }).join("") + '</div></div><div class="profile-head" data-testid="profile"><div class="profile-avatar">' + esc(addr.slice(2, 4).toUpperCase()) + '</div><div><span class="pill pill-main">Main account</span><h1 class="mono">' + esc(L.shortAddress(addr)) + '</h1><span class="muted small">Profile for this wallet on this concept site</span></div></div>' +
       '<div class="stats"><div class="stat"><small>Faucet balance (test, local)</small><b class="test" data-testid="profile-faucet">' + fmt(myFaucet()) + '</b><span>' + TEST + ' · no value</span></div>' +
       '<div class="stat"><small>Real $BEM (on-chain)</small><b data-testid="profile-real" style="color:#a9d0ff">' + esc(state.wallet.balance || "Reading…") + '</b><span>BNB Chain · read-only</span></div>' +
       '<div class="stat"><small>NFTs owned</small><b data-testid="profile-owned">' + owned.length + '</b><span>' + owned.filter(function (n) { return n.listed; }).length + ' listed</span></div>' +
@@ -323,21 +481,31 @@
       '<p class="small muted">There is no deposit or withdraw. Faucet $BEM (test) stays in this browser.</p>';
   }
 
-  var EV = { buy: "bought", sale: "sold", list: "listed", reprice: "changed price of", unlist: "unlisted", offer: "offered on", "cancel-offer": "cancelled offer on", "decline-offer": "declined offer on", mint: "minted", faucet: "claimed faucet" };
-  function feedList(list, newestId) {
-    return '<ul class="feed" data-testid="feed">' + list.map(function (a) {
+  var EV = { buy: "Sale", sale: "Sale", list: "Listing", reprice: "Price change", unlist: "Unlisted", offer: "Offer", "cancel-offer": "Offer cancelled", "decline-offer": "Offer declined", mint: "Mint", faucet: "Faucet" };
+  var EV_ICO = { buy: "⇄", sale: "⇄", list: "◆", reprice: "◆", unlist: "◇", offer: "◎", "cancel-offer": "○", "decline-offer": "○", mint: "✦", faucet: "⇩" };
+  function activityTable(list) {
+    if (!list.length) return '<p class="empty">No activity yet.</p>';
+    return '<div class="rank-wrap table-wrap" data-testid="feed"><table class="table"><thead><tr><th>Event</th><th>Item</th><th>Price</th><th>From</th><th>Time</th></tr></thead><tbody>' + list.map(function (a) {
       var n = a.nftId ? L.findNft(state.market, a.nftId) : null;
       var you = me() && a.who === L.userOwner(me());
-      return '<li class="feed-item' + (you ? " feed-you" : "") + (a.id === newestId ? " feed-new" : "") + '" data-testid="feed-item">' + (n ? '<a href="#/nft/' + esc(n.id) + '">' + img(n) + '</a>' : '<span class="pill pill-test">Faucet</span>') +
-        '<span class="feed-who">' + esc(who(a.who)) + '</span>' +
-        '<span><span class="ev ev-' + esc(a.type) + '">' + esc(EV[a.type] || a.type) + '</span> ' + (n ? '<a href="#/nft/' + esc(n.id) + '">' + esc(n.name) + '</a>' : L.FAUCET_CLAIM + " " + TEST) + (a.amount != null && a.type !== "faucet" ? ' · ' + fmt(a.amount) + ' faucet $BEM' : '') + (a.example ? ' <span class="pill pill-example">example</span>' : '') + '</span>' +
-        '<time class="feed-time" data-ago="' + esc(a.at) + '">' + ago(a.at) + '</time></li>';
-    }).join("") + '</ul>';
+      var col = n ? L.findCollection(n.collectionId) : null;
+      return '<tr class="' + (you ? "row-you" : "") + '" data-testid="feed-item"><td><span class="ev ev-' + esc(a.type) + '"><span class="ev-ico">' + (EV_ICO[a.type] || "•") + '</span>' + esc(EV[a.type] || a.type) + '</span></td>' +
+        '<td>' + (n ? '<a class="col-cell" href="#/nft/' + esc(n.id) + '">' + img(n, "mini") + '<span><span class="nm" style="display:block;font-weight:600">' + esc(n.name) + '</span><span class="small muted">' + esc(col.name) + '</span></span></a>' : '<span class="pill pill-test">Faucet</span>') + (a.example ? ' <span class="pill pill-example">example</span>' : '') + '</td>' +
+        '<td>' + (a.amount != null ? bem(a.amount) : '<span class="muted">—</span>') + '</td>' +
+        '<td class="mono feed-who">' + esc(who(a.who)) + '</td>' +
+        '<td class="muted"><time data-ago="' + esc(a.at) + '">' + ago(a.at) + '</time></td></tr>';
+    }).join("") + '</tbody></table></div>';
   }
+  function feedList(list) { return activityTable(list); }
 
   function activityView() {
-    return '<h1>Activity</h1><p class="muted">Marketplace activity on this concept site: actions by simulated collectors and by connected wallets. Everything here is local to this browser and priced in faucet $BEM (test). It is not on-chain activity.</p>' +
-      feedList(state.market.activity.slice(0, 40));
+    var f = state.actFilter;
+    var groups = { all: null, sales: ["buy", "sale"], listings: ["list", "reprice", "unlist"], offers: ["offer", "cancel-offer", "decline-offer"], mints: ["mint"], faucet: ["faucet"] };
+    var list = state.market.activity.filter(function (a) { return !groups[f] || groups[f].indexOf(a.type) >= 0; }).slice(0, 60);
+    var labels = { all: "All", sales: "Sales", listings: "Listings", offers: "Offers", mints: "Mints", faucet: "Faucet" };
+    return '<div class="sec-head" style="margin-top:4px"><div><h1 style="margin:0">Activity</h1><p class="muted small" style="margin:4px 0 0">Marketplace activity on this concept site: actions by simulated collectors and by connected wallets. Everything here is local to this browser and priced in faucet $BEM (test). It is not on-chain activity.</p></div></div>' +
+      '<div class="act-filters">' + Object.keys(groups).map(function (k) { return '<button class="chip' + (f === k ? " active" : "") + '" data-action="afilter" data-filter="' + k + '">' + labels[k] + '</button>'; }).join("") + '</div>' +
+      activityTable(list);
   }
 
   function howView() {
@@ -355,7 +523,9 @@
     if (r.name === "home") html = homeView();
     else if (r.name === "explore") html = exploreView();
     else if (r.name === "collections") html = collectionsView();
+    else if (r.name === "collection" && r.arg === "tapecode-test1") html = TCT.collectionView(me());
     else if (r.name === "collection") html = collectionView(r.arg);
+    else if (r.name === "tapecode") html = TCT.itemView(r.arg, me());
     else if (r.name === "nft") html = nftView(r.arg);
     else if (r.name === "mint") html = mintView();
     else if (r.name === "faucet") html = faucetView();
@@ -365,7 +535,7 @@
     else html = '<p class="empty">Page not found. <a href="#/">Go home</a></p>';
     $("#app").innerHTML = html;
     renderHeader();
-    var nav = r.name === "home" ? "" : (r.name === "collection" || r.name === "nft" ? "explore" : r.name);
+    var nav = r.name === "home" ? "" : (r.name === "collection" || r.name === "nft" || r.name === "tapecode" ? "explore" : r.name);
     document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.nav === nav); });
   }
 
@@ -451,11 +621,22 @@
     var el = e.target.closest("[data-action]");
     if (!el) return;
     var act = el.dataset.action, id = el.dataset.id;
+    if (act.indexOf("tc-") === 0 && TCT.handleAction(act, el)) return;
     if (act === "connect") connectWallet();
     else if (act === "disconnect") disconnect();
     else if (act === "switch-bsc") switchChain();
     else if (act === "close-modal") closeModal();
     else if (act === "fcol") { state.filter.collection = el.dataset.col; render(); }
+    else if (act === "fstatus") { state.filter.status = el.dataset.status; render(); }
+    else if (act === "ftrait") { var tk = el.dataset.trait; if (state.filter.traits[tk]) delete state.filter.traits[tk]; else state.filter.traits[tk] = true; render(); }
+    else if (act === "apply-price") { state.filter.min = $("#pmin").value; state.filter.max = $("#pmax").value; render(); }
+    else if (act === "clear-price") { state.filter.min = ""; state.filter.max = ""; render(); }
+    else if (act === "clear-filters") { state.filter = { collection: "all", status: "all", q: "", sort: state.filter.sort, min: "", max: "", traits: {} }; render(); }
+    else if (act === "toggle-filters") { state.filtersOpen = !state.filtersOpen; render(); }
+    else if (act === "view") { state.view = el.dataset.view; render(); }
+    else if (act === "ctab") { state.colTab = el.dataset.tab; render(); }
+    else if (act === "afilter") { state.actFilter = el.dataset.filter; render(); }
+    else if (act === "hero") { state.heroIdx = Number(el.dataset.idx) || 0; render(); }
     else if (act === "ptab") { state.profileTab = el.dataset.tab; render(); }
     else if (act === "mint-pick") { state.mintPick = el.dataset.col; render(); }
     else if (act === "claim") {
@@ -495,6 +676,9 @@
   });
 
   document.addEventListener("input", function (e) {
+    if (TCT.handleInput(e)) return;
+    if (e.target.id === "pmin" || e.target.id === "pmax") return;
+    if (e.target.id === "globalQ") { state.filter.q = e.target.value; if (currentRoute().name !== "explore") { location.hash = "#/explore"; } else { var gp = e.target.selectionStart; render(); var g = $("#globalQ"); g.focus(); try { g.setSelectionRange(gp, gp); } catch (x) {} } return; }
     if (e.target.id === "q") { state.filter.q = e.target.value; var pos = e.target.selectionStart; render(); var q = $("#q"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } }
   });
   document.addEventListener("change", function (e) {
@@ -502,7 +686,9 @@
     if (e.target.id === "sort") { state.filter.sort = e.target.value; render(); }
   });
 
-  window.addEventListener("hashchange", function () { render(); window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", function () { state.colTab = "items"; render(); window.scrollTo(0, 0); });
+  var gs = $("#globalSearch"); if (gs) gs.addEventListener("submit", function (e) { e.preventDefault(); if (currentRoute().name !== "explore") location.hash = "#/explore"; });
+  setInterval(function () { if (currentRoute().name === "home" && $("#modalBackdrop").hidden) { state.heroIdx = (state.heroIdx + 1) % L.COLLECTIONS.length; render(); } }, 8000);
 
   // Simulated collectors act on the local example market every ~9 seconds.
   setInterval(function () {
@@ -530,6 +716,13 @@
     }).catch(function () {});
   }
 
+  TCT.setRenderer(function () {
+    var n = currentRoute().name;
+    var a = document.activeElement;
+    if (a && (a.tagName === "INPUT") && a.id !== "tcQ" && a.id !== "globalQ") return;
+    if (!$("#modalBackdrop").hidden) return;
+    render();
+  });
   hookProvider();
   render();
   restoreWallet();

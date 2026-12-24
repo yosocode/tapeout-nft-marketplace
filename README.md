@@ -48,3 +48,12 @@ python3 tests/browser_test.py   # needs Python Playwright + Google Chrome
 - `js/logic.js`: faucet and marketplace logic (no DOM, unit tested)
 - `js/app.js`: UI, routing, local state, read-only wallet connection
 - `tests/`: unit and browser tests
+
+## Redesign and TapeCode-Test1 (real X Layer collection)
+- The site uses an original dark marketplace layout inspired by the structure of OpenSea, Magic Eden and OKX (no copied logos).
+- **TapeCode-Test1** (X Layer, chain 196, ERC-721 `0x0e91460D6823C711643e650A9a4C0cc21DE41614`) has a collection page `#/collection/tapecode-test1` and item pages `#/tapecode/<id>`.
+  - Owners, tokenURI and metadata (images, traits) are read live from X Layer RPC and nft.taperelay.com.
+  - `data/tapecode-owners.json` is an owner snapshot used only to find token numbers (for paging and "Owned by me"); displayed owners are re-read live.
+- OKB List / Buy / Offer buttons are shown disabled and marked **Not live** until `TapeOutMarketplaceOKB` is deployed and `MARKETPLACE` in `js/tapecode.js` is set.
+- Listings on OKX belong to OKX's marketplace contracts and cannot be bought through our contract.
+- Contract source: `contracts/src/TapeOutMarketplaceOKB.sol`; tests: `cd contracts && node script/compile.js && node --test test/marketplace.test.js`.
