@@ -216,8 +216,8 @@
   }
 
   // ---------- tiers (trait 稀有等级) ----------
-  var PFP = "assets/tapecode-1.png"; // real image of TapeCode-Test1 #1
-  function pfpHtml(cls) { return '<img class="' + (cls || "") + '" src="' + PFP + '" alt="TapeCode-Test1 #1" data-testid="tc-pfp" />'; }
+  var PFP = "assets/ryan-x-pfp.jpg"; // Ryan (@bitcoin2themars) X profile picture
+  function pfpHtml(cls) { return '<img class="' + (cls || "") + '" src="' + PFP + '" alt="TapeCode-Test1 collection profile picture" data-testid="tc-pfp" />'; }
   function loadTiers() {
     if (S.tiersPromise) return S.tiersPromise;
     S.tiersPromise = fetch("data/tapecode-tiers.json").then(function (r) { if (!r.ok) throw new Error("tiers " + r.status); return r.json(); })

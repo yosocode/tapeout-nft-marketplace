@@ -29,7 +29,7 @@ async def main():
         labels = await p.evaluate("[...document.querySelectorAll('[data-testid=tc-tier-filter]')].map(e => e.textContent.trim())")
         ok("tier filter shows the 5 real tier names from metadata", [l.split()[0] for l in labels] == [x["name"] for x in tiers["tiers"]], labels)
         pfp = await p.evaluate("(() => { const i = document.querySelector('.col-ava img[data-testid=tc-pfp]'); return i ? [i.getAttribute('src'), i.complete && i.naturalWidth > 0] : null; })()")
-        ok("collection PFP is the saved TapeCode-Test1 #1 image", pfp and pfp[0] == "assets/tapecode-1.png" and pfp[1], pfp)
+        ok("collection PFP is Ryan's X avatar", pfp and pfp[0] == "assets/ryan-x-pfp.jpg" and pfp[1], pfp)
         # card tiers match data
         cards = await p.evaluate("[...document.querySelectorAll('[data-testid=tc-card]')].map(c => [Number(c.dataset.id), (c.querySelector('[data-testid=tc-tier]')||{}).textContent || null])")
         mism = [c for c in cards if c[1] != ([x["name"] for x in tiers["tiers"] if x["code"] == tiers["codes"][c[0]-1]] or [None])[0]]
@@ -51,6 +51,11 @@ async def main():
         await p.screenshot(path=os.path.join(ROOT, "tests", PRE + "tiers-filter-desktop.png"))
         await p.click('[data-testid="tc-tier-filter"][data-tier="4"]')
         await p.goto(BASE + "#/tapecode/1"); await p.reload()
+        await p.wait_for_selector('[data-testid="tc-item"] img', timeout=60000)
+        await p.wait_for_timeout(5000)
+        it1 = await p.evaluate("[...document.querySelectorAll('[data-testid=tc-item] .detail-art img')].map(i => i.getAttribute('src'))")
+        ok("item #1 still shows its own NFT image, not the collection PFP", it1 and all("ryan-x-pfp" not in (x or "") for x in it1), it1)
+
         await p.wait_for_selector('[data-testid="tc-name"] [data-testid="tc-tier"]', timeout=60000)
         ok("item #1 shows its tier 普通", (await p.locator('[data-testid="tc-name"] [data-testid="tc-tier"]').inner_text()) == "普通")
         await p.goto(BASE + "#/tapecode/2"); await p.reload()
@@ -82,7 +87,7 @@ async def main():
         await p.goto(BASE)
         await p.wait_for_selector('[data-testid="tc-feature"]', timeout=30000)
         home_pfp = await p.evaluate("(() => { const i = document.querySelector('[data-testid=tc-feature] img[data-testid=tc-pfp]'); return i ? i.getAttribute('src') : null; })()")
-        ok("home featured TapeCode-Test1 shows #1 image", home_pfp == "assets/tapecode-1.png", home_pfp)
+        ok("home featured TapeCode-Test1 shows Ryan's X avatar", home_pfp == "assets/ryan-x-pfp.jpg", home_pfp)
         m = await b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
         mp = await m.new_page()
         mp.on("pageerror", lambda e: errors.append(str(e)))
