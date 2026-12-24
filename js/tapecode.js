@@ -231,9 +231,10 @@
     if (!c || c === "0") return null;
     return S.tiers.tiers.filter(function (t) { return t.code === c; })[0] || null;
   }
+  function metaEn(v) { return window.TNMMETA ? TNMMETA.text(v) : v; }
   function tierPill(id) {
     var t = tierOf(id);
-    return t ? '<span class="pill tier tier-' + t.code + '" data-testid="tc-tier">' + esc(t.name) + '</span>' : "";
+    return t ? '<span class="pill tier tier-' + t.code + '" data-testid="tc-tier">' + esc(metaEn(t.name)) + '</span>' : "";
   }
 
   // ---------- our marketplace listings (TapeOutMarketplaceOKB events, checked with getListing) ----------
@@ -397,7 +398,7 @@
     return '<div class="tc-status" data-testid="tc-market-status"><b>OKB trading on this site: live.</b> ' +
       'TapeOutMarketplaceOKB is deployed on X Layer at <a class="mono" href="https://www.oklink.com/x-layer/address/' + MARKETPLACE + '" target="_blank" rel="noopener" data-testid="tc-market-addr">' + MARKETPLACE + '</a>. ' +
       'Marketplace fee: ' + (S.feeBps == null ? "0" : (S.feeBps / 100)) + '%. Each action is a real X Layer transaction that you confirm in your own wallet and that costs gas in OKB. The contract is not audited. ' +
-      'Only listings made on this site are stored in our contract. Listings on OKX belong to OKX\'s own marketplace contracts. They <b>cannot be bought through our contract</b>; buy those on OKX.</div>';
+      'Only listings made on this site are stored in our contract. OKX listings belong to OKX\'s own marketplace, and ' + (window.OKXBUY && OKXBUY.enabled() ? '<b>you can buy them on this site too</b>: press "Buy", the site checks the live OKX listing and purchase, then you confirm it in your own wallet.' : 'they are bought on OKX.') + '</div>';
   }
 
   function msgHtml() {
@@ -411,9 +412,9 @@
     if (!l) return '<div class="tc-okx" data-testid="tc-okx-item"><span class="pill pill-okx">OKX</span> Not listed on OKX in the OKX snapshot from ' + esc(okxTime()) + '.</div>';
     var mine = me && l.owner && l.owner.toLowerCase() === me.toLowerCase();
     return '<div class="tc-okx" data-testid="tc-okx-item"><span class="pill pill-okx">OKX listing</span> Listed on OKX for <b>' + esc(l.price) + ' ' + esc(l.currency) + '</b>' + (l.usd ? ' <span class="muted small">(about $' + esc(Number(l.usd).toFixed(2)) + ')</span>' : '') +
-      '. This is an OKX listing, not a listing in our contract, so it cannot be bought through our contract. ' +
+      (window.OKXBUY && OKXBUY.enabled() ? '. This is an OKX listing. You can buy it on this site: press "Buy", the site checks the live OKX listing and purchase, then you confirm it in your own wallet. ' : '. This is an OKX listing, not a listing in our contract, so it is bought on OKX. ') +
       (mine ? 'You are the seller on OKX.' : (window.OKXBUY ? OKXBUY.buttonHtml(id, false, "btn btn-sm", "tc-okx-link") : '<a class="btn btn-sm" href="' + okxUrl(id) + '" target="_blank" rel="noopener" data-testid="tc-okx-link">Buy on OKX ↗</a>')) +
-      '<div class="small muted">OKX data snapshot from ' + esc(okxTime()) + '.</div></div>';
+      '<div class="small muted">OKX data snapshot from ' + esc(okxTime()) + (window.OKXBUY && OKXBUY.enabled() && !mine ? '. The live OKX price is shown before you confirm.' : '.') + '</div></div>';
   }
   function okbButtons(kind, id, me) {
     if (!MARKETPLACE) {
@@ -534,9 +535,9 @@
   function tierBar() {
     if (!S.tiers) return "";
     var btns = ['<button class="chip tier-chip' + (S.tier === "all" ? " active" : "") + '" data-action="tc-tier" data-tier="all">All tiers</button>'].concat(S.tiers.tiers.map(function (t) {
-      return '<button class="chip tier-chip tier-' + t.code + (S.tier === t.code ? " active" : "") + '" data-action="tc-tier" data-tier="' + t.code + '" data-testid="tc-tier-filter">' + esc(t.name) + ' <span class="cnt">' + t.count.toLocaleString("en-US") + '</span></button>';
+      return '<button class="chip tier-chip tier-' + t.code + (S.tier === t.code ? " active" : "") + '" data-action="tc-tier" data-tier="' + t.code + '" data-testid="tc-tier-filter">' + esc(metaEn(t.name)) + ' <span class="cnt">' + t.count.toLocaleString("en-US") + '</span></button>';
     }));
-    return '<div class="tier-bar" data-testid="tc-tier-bar"><span class="small muted">Tier (' + esc(S.tiers.trait) + '):</span>' + btns.join("") + '</div>';
+    return '<div class="tier-bar" data-testid="tc-tier-bar"><span class="small muted">Tier (' + esc(metaEn(S.tiers.trait)) + '):</span>' + btns.join("") + '</div>';
   }
 
   function collectionView(me) {
@@ -605,7 +606,10 @@
     var name = m && m.name ? m.name : "TapeCode-Test1 #" + id;
     var more = [];
     for (var k = 1; k <= 6; k++) { var x = id + k > TOTAL ? id + k - TOTAL : id + k; more.push(x); }
-    loadMeta(more).then(function () { if (more.some(function (x) { return !tok(x).owner; })) return refreshOwners(more).catch(function () {}); }).then(scheduleRender);
+    if (more.some(function (x) { var t = tok(x); return (!t.meta && !t.metaLoading && !t.metaError) || (!t.owner && !t.moreOwnerTried); })) {
+      more.forEach(function (x) { tok(x).moreOwnerTried = true; });
+      loadMeta(more).then(function () { if (more.some(function (x) { return !tok(x).owner; })) return refreshOwners(more).catch(function () {}); }).then(scheduleRender);
+    }
     return '<div class="detail tc-detail" data-testid="tc-item">' +
       '<div class="detail-art"><div class="art-frame">' + imgHtml(id) + '</div></div>' +
       '<div class="detail-main">' +
@@ -617,9 +621,9 @@
         okbButtons(mine ? "owner" : "other", id, me) + okxItemBox(id, me)) +
       (me ? '<p class="small muted">Your OKB on X Layer: <b data-testid="tc-okb">' + esc(S.okb[me.toLowerCase()] || "…") + '</b></p>' : "") +
       statusBox() + '</div>' +
-      (m && m.description ? '<details class="acc"><summary>Description</summary><div class="acc-body"><p>' + esc(m.description) + '</p></div></details>' : "") +
+      (m && m.description ? '<details class="acc"><summary>Description</summary><div class="acc-body"><p>' + esc(window.TNMMETA ? TNMMETA.description(m.description) : m.description) + '</p></div></details>' : "") +
       '<details class="acc" open><summary>Traits</summary><div class="acc-body"><div class="traits" data-testid="tc-traits">' +
-      (traits.length ? traits.map(function (a) { return '<div class="trait"><small>' + esc(a.trait_type) + '</small><b>' + esc(a.value) + '</b></div>'; }).join("") : '<p class="muted small">' + (t.metaError ? "Metadata unavailable: " + esc(t.metaError) : "Loading traits…") + '</p>') +
+      (traits.length ? traits.map(function (a) { return '<div class="trait"><small>' + esc(metaEn(a.trait_type)) + '</small><b>' + esc(metaEn(a.value)) + '</b></div>'; }).join("") : '<p class="muted small">' + (t.metaError ? "Metadata unavailable: " + esc(t.metaError) : "Loading traits…") + '</p>') +
       '</div></div></details>' +
       '<details class="acc" open><summary>Details</summary><div class="acc-body"><table class="table kv"><tbody>' +
       '<tr><td>Contract</td><td class="mono"><a href="https://www.oklink.com/x-layer/token/' + NFT + '" target="_blank" rel="noopener">' + NFT + '</a></td></tr>' +
@@ -635,7 +639,7 @@
 
   function featuredStrip() {
     loadSnapshot();
-    loadMeta([1147, 2042, 4600, 7794]).then(scheduleRender);
+    if ([1147, 2042, 4600, 7794].some(function (x) { var t = tok(x); return !t.meta && !t.metaLoading && !t.metaError; })) loadMeta([1147, 2042, 4600, 7794]).then(scheduleRender);
     return '<a class="tc-feature" href="#/collection/tapecode-test1" data-testid="tc-feature"><div class="tc-feature-imgs tc-feature-pfp">' + pfpHtml() + [1147, 2042, 4600].map(function (id) { return imgHtml(id); }).join("") + '</div>' +
       '<div class="tc-feature-text"><span class="pill pill-real">Real collection · X Layer</span><h2>TapeCode-Test1</h2>' +
       '<p>10,000 real NFTs read live from X Layer. OKB buy and sell on this site runs through our own marketplace contract on X Layer, which is <b>live</b>.</p>' +
@@ -643,7 +647,7 @@
   }
 
   function collectionCard() {
-    loadMeta([2042]).then(scheduleRender);
+    if ([2042].some(function (x) { var t = tok(x); return !t.meta && !t.metaLoading && !t.metaError; })) loadMeta([2042]).then(scheduleRender);
     return '<a class="col-card" href="#/collection/tapecode-test1" data-testid="tc-col-card"><div class="banner">' + [1147, 2042, 4600].map(function (id) { return imgHtml(id); }).join("") + '</div>' +
       '<div class="cc-body">' + imgHtml(2042, "cc-ava") + '<h3>TapeCode-Test1</h3><span class="small muted">Real collection · X Layer · OKB</span>' +
       '<div class="col-stats-row"><div><small>Chain</small><b>X Layer</b></div><div><small>OKB trading</small><b>Live</b></div><div><small>Items</small><b>10,000</b></div></div></div></a>';

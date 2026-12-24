@@ -74,6 +74,7 @@
     lang = l === "zh" ? "zh" : "en";
     try { localStorage.setItem(KEY, lang); } catch (e) {}
     apply();
+    if (window.__tnmRender) window.__tnmRender();
   }
   document.addEventListener("click", function (e) {
     var b = e.target.closest("#langSwitch button");

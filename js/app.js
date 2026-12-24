@@ -538,6 +538,7 @@
       el.value = keep[id][0];
       if (keep[id][1]) { el.focus(); try { el.setSelectionRange(keep[id][2], keep[id][3]); } catch (x) {} }
     });
+    if (window.TNMUSDT && TNMUSDT.apply) TNMUSDT.apply();
     renderHeader();
     var nav = r.name === "home" ? "home" : (r.name === "collection" || r.name === "tapecode" ? "explore" : r.name);
     document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.nav === nav); });

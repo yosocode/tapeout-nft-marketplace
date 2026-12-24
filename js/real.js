@@ -202,7 +202,7 @@
       '<article><h3>1. Connect your wallet</h3><p>Connect MetaMask, OKX Wallet or Rabby. Switch to X Layer (chain 196) when asked.</p></article>' +
       '<article><h3>2. Sell</h3><p>Open a TapeCode-Test1 NFT you own, approve the marketplace for it, then list it for a price in OKB. The NFT stays in your wallet until it sells.</p></article>' +
       '<article><h3>3. Buy or offer</h3><p>Buy a listed NFT for its OKB price, or make an OKB offer. Offers are held in the contract until accepted or cancelled.</p></article>' +
-      '<article><h3>4. OKX listings</h3><p>OKX listings are shown for reference. They cannot be bought through our contract.' + (window.OKXBUY && OKXBUY.enabled() ? ' You can buy them on this site: the site checks the OKX purchase transaction, then you confirm it in your own wallet.' : ' They are bought on OKX.') + '</p></article>' +
+      '<article><h3>4. OKX listings</h3><p>' + (window.OKXBUY && OKXBUY.enabled() ? 'OKX listings can be bought on this site: the site checks the OKX purchase transaction, then you confirm it in your own wallet.' : ' They are bought on OKX.') + '</p></article>' +
       '</div><h2>Safety</h2><ul><li>This site never asks for a private key or seed phrase.</li><li>Every transaction is shown and confirmed in your own wallet.</li><li>The marketplace contract is not audited.</li></ul></section>';
   }
 
