@@ -55,10 +55,16 @@
     var pages = Math.max(1, Math.ceil(list.length / OKX_PAGE));
     if (C.page > pages) C.page = pages;
     var vis = list.slice((C.page - 1) * OKX_PAGE, C.page * OKX_PAGE);
+    var visIds = vis.map(function (l) { return Number(l.tokenId); });
+    var visKey = visIds.join(",");
+    if (visIds.length && C.okxImgKey !== visKey) {
+      C.okxImgKey = visKey;
+      T.loadMeta(visIds).then(function () { rerender(); });
+    }
     var rows = vis.map(function (l) {
       var mine = me && l.owner && l.owner.toLowerCase() === me.toLowerCase();
       var tr = TIERMAP && TIERMAP[l.tokenId];
-      return '<tr data-testid="okx-row" data-id="' + l.tokenId + '"><td><a class="col-cell" href="#/tapecode/' + l.tokenId + '"><span class="nm">TapeCode-Test1 #' + l.tokenId + '</span></a>' + (tr ? ' <span class="pill tier tier-' + tr.code + '" data-testid="okx-tier">' + esc(tr.name) + '</span>' : "") + '</td>' +
+      return '<tr data-testid="okx-row" data-id="' + l.tokenId + '"><td><a class="col-cell okx-item-cell" href="#/tapecode/' + l.tokenId + '"><span class="okx-thumb" data-testid="okx-thumb">' + T.imgHtml(l.tokenId, "okx-thumb-img") + '</span><span class="nm">TapeCode-Test1 #' + l.tokenId + '</span></a>' + (tr ? ' <span class="pill tier tier-' + tr.code + '" data-testid="okx-tier">' + esc(tr.name) + '</span>' : "") + '</td>' +
         '<td><span class="pill pill-okx">OKX listing</span></td>' +
         '<td><b data-testid="okx-price">' + esc(l.price) + ' ' + esc(l.currency) + '</b>' + (l.usd ? '<div class="small muted">about $' + esc(Number(l.usd).toFixed(2)) + '</div>' : "") + '</td>' +
         '<td class="mono">' + esc(mine ? "You" : short(l.owner)) + '</td>' +

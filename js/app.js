@@ -523,10 +523,11 @@
     else if (r.name === "collection" && r.arg === "tapecode-test1") html = TCT.collectionView(me());
     else if (r.name === "tapecode") html = TCT.itemView(r.arg, me());
     else if (r.name === "okx-listings") html = TNX.okxView(me());
+    else if (r.name === "activity") html = TACT.activityView(me());
     else if (r.name === "create") html = TNX.createView(me());
     else if (r.name === "profile") html = TNX.profileView(me(), state.wallet);
     else if (r.name === "how") html = TNX.howView();
-    else if (["explore", "collections", "mint", "faucet", "activity", "nft", "collection"].indexOf(r.name) >= 0) html = '<p class="empty" data-testid="turned-off">This page is turned off. <a href="#/collection/tapecode-test1">Open TapeCode-Test1</a></p>';
+    else if (["explore", "collections", "mint", "faucet", "nft", "collection"].indexOf(r.name) >= 0) html = '<p class="empty" data-testid="turned-off">This page is turned off. <a href="#/collection/tapecode-test1">Open TapeCode-Test1</a></p>';
     else html = '<p class="empty">Page not found. <a href="#/">Go home</a></p>';
     var keep = {};
     ["tcOfferAmt", "tcListPrice"].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = [el.value, el === document.activeElement, el.selectionStart, el.selectionEnd]; });
@@ -625,6 +626,7 @@
     if (!el) return;
     var act = el.dataset.action, id = el.dataset.id;
     if (act.indexOf("tc-") === 0 && TCT.handleAction(act, el)) return;
+    if (window.TACT && TACT.handleAction(act, el, me())) return;
     if (TNX.handleAction(act, el, me())) return;
     if (["claim", "mint", "buy", "list", "unlist", "offer", "cancel-offer", "accept-offer", "decline-offer", "reset", "reset-confirm"].indexOf(act) >= 0) return;
     if (act === "connect") connectWallet();
@@ -683,6 +685,7 @@
   document.addEventListener("input", function (e) {
     if (TCT.handleInput(e)) return;
     if (TNX.handleInput(e)) return;
+    if (window.TACT && TACT.handleInput(e)) return;
     if (e.target.id === "pmin" || e.target.id === "pmax") return;
     if (e.target.id === "globalQ") return;
     if (e.target.id === "q") { state.filter.q = e.target.value; var pos = e.target.selectionStart; render(); var q = $("#q"); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } }

@@ -41,9 +41,12 @@ async def main():
         ok("no faucet, mint or demo in navigation", "faucet" not in nav and "mint" not in nav and "demo" not in nav, nav)
         ok("no example collections on home", "circuit sigils" not in body and "tape reels" not in body and "faucet" not in body)
         await p.screenshot(path=os.path.join(ROOT, "tests", PRE + "real-home-desktop.png"), full_page=True)
-        for route in ["#/mint", "#/faucet", "#/explore", "#/collections", "#/activity"]:
+        for route in ["#/mint", "#/faucet", "#/explore", "#/collections"]:
             await p.goto(BASE + route); await p.wait_for_timeout(300)
             ok(route + " is turned off", await p.locator('[data-testid="turned-off"]').count() == 1)
+        await p.goto(BASE + "#/activity")
+        await p.wait_for_selector('[data-testid="act-title"]', timeout=60000)
+        ok("#/activity shows real recent on-chain activity, not the turned-off page", await p.locator('[data-testid="turned-off"]').count() == 0 and "Recent activity" in await p.locator('[data-testid="act-title"]').inner_text())
         await p.goto(BASE + "#/collection/tapecode-test1")
         await p.wait_for_selector('[data-testid="tc-card"] img', timeout=60000)
         await p.wait_for_timeout(3000)

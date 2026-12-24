@@ -535,7 +535,7 @@
     setRenderer: function (fn) { rerender = fn; },
     collectionView: collectionView, itemView: itemView, featuredStrip: featuredStrip, collectionCard: collectionCard,
     handleAction: handleAction, handleInput: handleInput,
-    loadOkx: loadOkx, okxUrl: okxUrl, okxTime: okxTime, state: S, sendTx: sendTx, ensureXLayer: ensureXLayer, waitReceipt: waitReceipt, rpcRaw: rpcRaw, esc: esc, short: short, MARKET: MARKETPLACE,
+    loadOkx: loadOkx, loadMeta: loadMeta, imgHtml: imgHtml, tokenState: tok, okxUrl: okxUrl, okxTime: okxTime, state: S, sendTx: sendTx, ensureXLayer: ensureXLayer, waitReceipt: waitReceipt, rpcRaw: rpcRaw, esc: esc, short: short, MARKET: MARKETPLACE,
     _state: S
   };
 })();

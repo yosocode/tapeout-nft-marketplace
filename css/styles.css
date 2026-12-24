@@ -371,3 +371,16 @@ h1 .tier{font-size:14px;vertical-align:middle;margin-left:6px}
 .tc-okx-buy{margin-left:auto;color:#140d00;background:var(--gold);border-radius:8px;padding:4px 9px;font-weight:700;font-size:12.5px}
 .tc-feature-pfp img:first-child{outline:3px solid var(--gold);outline-offset:-3px}
 .col-ava img{width:100%;height:100%;object-fit:cover}
+
+.okx-item-cell{gap:10px}
+.okx-thumb{width:48px;height:48px;flex:none;border-radius:8px;overflow:hidden;display:block;background:#16161d}
+.okx-thumb img,.okx-thumb .tc-ph{width:48px;height:48px;object-fit:cover;display:block}
+.okx-thumb .tc-ph{font-size:11px}
+.okx-thumb .tc-ph small{display:none}
+
+.act-bar input{margin-left:auto;max-width:160px}
+.act-kind{white-space:nowrap}
+.act-mint{background:rgba(90,169,255,.14);color:#a9d0ff}
+.act-transfer{background:rgba(160,170,190,.14);color:#cfd6e4}
+.act-burn{background:rgba(255,107,107,.14);color:#ffb3b3}
+.act-listed,.act-updated,.act-sold,.act-offer,.act-offerAccepted{background:rgba(245,165,36,.16);color:#ffd27a}
