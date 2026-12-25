@@ -54,7 +54,11 @@
   function description(d) {
     if (d == null) return d;
     var s = String(d);
-    if (isZh()) return s;
+    if (isZh()) {
+      return s.replace(/An avatar bound to a pure circuit netlist\.\s*查看网表\s*\/\s*View netlist\s*:/g, "与纯电路网表绑定的头像。查看网表：")
+        .replace(/An avatar bound to a pure circuit netlist\./g, "与纯电路网表绑定的头像。")
+        .replace(/Excluded from committed active TokenSet\.\s*No netlist or mining eligibility assigned\./g, "不在已提交的有效 TokenSet 中，未分配网表或挖矿资格。");
+    }
     return s.replace(/\s*查看网表\s*\/\s*View netlist/g, " View netlist").replace(/查看网表/g, "View netlist");
   }
   window.TNMMETA = { text: text, description: description, dict: EN };

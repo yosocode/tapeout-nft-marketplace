@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <script src="js/theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TapeOut NFT Marketplace · X Layer · OKB</title>
   <meta name="description" content="Unofficial TapeOut NFT marketplace on X Layer. Buy and sell real TapeCode-Test1 NFTs with OKB through our marketplace contract, view OKX listings, and deploy your own NFT collection." />
@@ -31,6 +33,7 @@
       <input type="search" id="globalQ" placeholder="Search TapeCode-Test1 by token #" aria-label="Search NFTs and collections" autocomplete="off" />
     </form>
     <div class="lang-switch" id="langSwitch" role="group" aria-label="Language / 语言"><button type="button" data-lang="en" data-testid="lang-en">EN</button><button type="button" data-lang="zh" data-testid="lang-zh">中文</button></div>
+    <label class="theme-switch" for="themeSelect"><span class="sr-only">Theme</span><select id="themeSelect" data-testid="theme-select" aria-label="Theme" title="Theme"><option value="auto">Auto</option><option value="dark" selected>Dark</option><option value="light">Light</option><option value="black">Black</option></select></label>
     <div class="account-area" id="accountArea"></div>
   </header>
 

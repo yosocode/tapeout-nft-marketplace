@@ -405,3 +405,39 @@ table.kv td{overflow-wrap:anywhere;white-space:normal}
 /* Bug fix: with a wallet connected, the header account area covered the EN/Chinese switch and pushed Disconnect past the right edge on laptop-width screens. */
 .lang-switch{flex:0 0 auto}
 @media (min-width:1101px) and (max-width:1500px){.topbar{flex-wrap:wrap;gap:10px 14px}.topbar .search{order:5;flex-basis:100%;max-width:none}}
+
+/* theme switcher and theme modes (Dark is the default; Light; Black = pure black) */
+.theme-switch{display:inline-flex;align-items:center;flex:0 0 auto;margin-right:8px}
+.theme-switch select{background:var(--panel);border:1px solid var(--line2);color:var(--text);border-radius:999px;padding:4px 8px;font-size:12px;font-weight:600;cursor:pointer;max-width:96px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+:root{color-scheme:dark}
+:root[data-theme="black"]{--bg:#000000;--bg2:#050505;--panel:#0a0a0a;--panel2:#121212;--hover:#1a1a1a;--line:#262626;--line2:#3a3a3a;--text:#f5f5f5;--muted:#a3a3a3}
+:root[data-theme="black"] .topbar{background:rgba(0,0,0,.94)}
+:root[data-theme="black"] .toast{background:#0d0d0d}
+:root[data-theme="black"] .concept-strip{background:#000;border-bottom-color:#2a2208}
+:root[data-theme="light"]{color-scheme:light;--bg:#f6f6f8;--bg2:#ffffff;--panel:#ffffff;--panel2:#eeeef2;--hover:#e4e4ea;--line:#dcdce3;--line2:#c4c4cf;--text:#16161c;--muted:#5b5b68;--gold:#f5a524;--gold2:#8a5a00;--green:#137a43;--red:#c62828;--blue:#1d5fbf;--violet:#5b3fc4}
+:root[data-theme="light"] .concept-strip{background:linear-gradient(90deg,#fff4dc,#fff9ec);color:#6b4500;border-bottom-color:#ecd9ad}
+:root[data-theme="light"] .topbar{background:rgba(255,255,255,.94)}
+:root[data-theme="light"] .nav-btn{color:#3d3d48}
+:root[data-theme="light"] .nav-btn:hover{color:#111}
+:root[data-theme="light"] .nav-btn.active{color:#8a5a00}
+:root[data-theme="light"] .hero-body p,:root[data-theme="light"] .chip,:root[data-theme="light"] .fopt{color:#3d3d48}
+:root[data-theme="light"] .chip.active,:root[data-theme="light"] .chip:hover{color:#111}
+:root[data-theme="light"] .status-tabs button.on,:root[data-theme="light"] .view-toggle button.on,:root[data-theme="light"] .tabs-line .on{color:#111}
+:root[data-theme="light"] .col-desc{color:#44444f}
+:root[data-theme="light"] .feat-card .info .row{color:#e6e6ee}
+:root[data-theme="light"] .pill-main,:root[data-theme="light"] .ev-mint .ev-ico,:root[data-theme="light"] .act-mint,:root[data-theme="light"] .tier-2{color:#1d5fbf}
+:root[data-theme="light"] .pill-test,:root[data-theme="light"] .ev-offer .ev-ico,:root[data-theme="light"] .tier-3,:root[data-theme="light"] .faucet-amount{color:#5b3fc4}
+:root[data-theme="light"] .pill-listed,:root[data-theme="light"] .pill-real,:root[data-theme="light"] .ev-buy .ev-ico,:root[data-theme="light"] .ev-sale .ev-ico{color:#137a43}
+:root[data-theme="light"] .tier-1,:root[data-theme="light"] .act-transfer{color:#44444f}
+:root[data-theme="light"] .tier-4,:root[data-theme="light"] .act-listed,:root[data-theme="light"] .act-updated,:root[data-theme="light"] .act-sold,:root[data-theme="light"] .act-offer,:root[data-theme="light"] .act-offerAccepted,:root[data-theme="light"] .warn{color:#8a5a00}
+:root[data-theme="light"] .tier-5{color:#b0245a}
+:root[data-theme="light"] .btn-danger,:root[data-theme="light"] .error,:root[data-theme="light"] .act-burn{color:#c62828}
+:root[data-theme="light"] .notice p{color:#1d4f99}
+:root[data-theme="light"] .toast{background:#ffffff}
+:root[data-theme="light"] .profile-banner{background:linear-gradient(120deg,#ffe9bf,#ffffff 55%,#e6e0ff)}
+:root[data-theme="light"] .tc-ph{background:linear-gradient(135deg,#eeeef2,#fff4dc)}
+:root[data-theme="light"] .nft-card .thumb,:root[data-theme="light"] .col-banner,:root[data-theme="light"] .okx-thumb{background:#eeeef2}
+:root[data-theme="light"] .modal-backdrop{background:rgba(20,20,30,.45)}
+:root[data-theme="light"] .trait small{color:#8a5a00}
+@media (max-width:640px){.nav{flex-wrap:wrap;overflow-x:visible;row-gap:2px}.nav-btn{padding:6px 8px;font-size:14px}}

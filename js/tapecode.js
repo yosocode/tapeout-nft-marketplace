@@ -492,6 +492,7 @@
     var ids = Object.keys(set).map(Number);
     var q = S.q.trim().replace(/^#/, "");
     if (q && /^\d+$/.test(q)) ids = ids.filter(function (x) { return String(x).indexOf(q) === 0; });
+    else if (q) ids = [];
     if (S.tier !== "all" && S.tiers) ids = ids.filter(function (x) { var t = tierOf(x); return t && t.code === S.tier; });
     if (S.mineOnly && me) {
       var mine = me.toLowerCase();
@@ -508,12 +509,13 @@
       var mine = me.toLowerCase();
       for (var i = 1; i <= TOTAL; i++) if (ownerOfCached(i) === mine) ids.push(i);
       if (q && /^\d+$/.test(q)) ids = ids.filter(function (x) { return String(x).indexOf(q) >= 0; });
+      else if (q) ids = [];
       if (S.tier !== "all" && S.tiers) ids = ids.filter(function (x) { var t = tierOf(x); return t && t.code === S.tier; });
       return ids;
     }
     if (q && /^\d+$/.test(q)) {
       for (var j = 1; j <= TOTAL; j++) if (String(j).indexOf(q) === 0) ids.push(j);
-    } else {
+    } else if (!q) {
       for (var k = 1; k <= TOTAL; k++) ids.push(k);
     }
     if (S.hideBurned) ids = ids.filter(function (x) { return ownerOfCached(x) !== DEAD; });
@@ -557,7 +559,7 @@
     var grid;
     if (!S.snap && !S.snapError) grid = '<p class="empty">Loading TapeCode-Test1 from X Layer…</p>';
     else if (S.snapError) grid = '<p class="empty">Could not load the token index (' + esc(S.snapError) + '). Open an item by number, for example <a href="#/tapecode/1">#1</a>.</p>';
-    else if (!vis.length && listed) grid = '<p class="empty" data-testid="tc-listed-empty">' + (S.ours.status === "loading" || (!S.okx && !S.okxError) ? "Loading listings…" : "No listings match.") + '</p>';
+    else if (!vis.length && listed) grid = '<p class="empty" data-testid="tc-listed-empty">' + ((S.ours.status === "loading" || (!S.okx && !S.okxError)) && !/[^\d#\s]/.test(S.q) ? "Loading listings…" : "No listings match.") + '</p>';
     else if (!vis.length) grid = '<p class="empty">' + (S.mineOnly ? (me ? "This wallet does not own any TapeCode-Test1 NFTs (checked against X Layer owners)." : "Connect your wallet to see your TapeCode-Test1 NFTs.") : "No tokens match.") + '</p>';
     else grid = '<div class="nft-grid" data-testid="tc-grid">' + vis.map(function (id) { return card(id, me); }).join("") + '</div>';
     var pager = ids.length > PAGE ? '<div class="tc-pager"><button class="btn" data-action="tc-page" data-dir="-1"' + (S.page <= 1 ? " disabled" : "") + '>← Previous</button>' +
